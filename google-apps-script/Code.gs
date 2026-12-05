@@ -158,7 +158,12 @@ function notify(form, values) {
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action
   if (action === 'gallery') return reply({ ok: true, photos: publicGallery() })
-  if (action === 'picnic') return reply(Object.assign({ ok: true }, publicPicnic()))
+  if (action === 'picnic') {
+    // payOnline is added after the cache, which every deployment of this script shares
+    const result = publicPicnic()
+    const picnic = result.picnic && Object.assign({}, result.picnic, { payOnline: Boolean(cashfreeConfig()) })
+    return reply(Object.assign({ ok: true }, result, { picnic }))
+  }
   if (action === 'picnicTicket') return reply(handlePicnicPublic({ action, code: e.parameter.code }))
   return reply({ ok: true, service: 'Adivasi Chhatra Sangh website forms' })
 }
@@ -918,8 +923,7 @@ function publicPicnic() {
   const cached = cache.get(PICNIC_CACHE_KEY)
   if (cached) return JSON.parse(cached)
   const picnic = readPicnic()
-  const shown = picnic && picnic.published ? Object.assign({}, picnic, { payOnline: Boolean(cashfreeConfig()) }) : null
-  const result = { saved: picnic !== null, picnic: shown }
+  const result = { saved: picnic !== null, picnic: picnic && picnic.published ? picnic : null }
   try {
     cache.put(PICNIC_CACHE_KEY, JSON.stringify(result), PICNIC_CACHE_SECONDS)
   } catch (err) {
