@@ -1,16 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, X } from 'lucide-react'
 
+import { formatEventDate } from '../galleryApi'
+
 const spans = {
   feature: 'col-span-2 row-span-2',
   tall: 'row-span-2',
 }
+const cells = { feature: 4, tall: 2 }
 
-// Bento photo grid: shows `preview` tiles until expanded, opens any photo in a full-screen lightbox
-export default function PhotoGallery({ photos, preview }) {
+// Photos bundled with the site have src (with -sm/-lg.webp copies); uploaded ones come with sm/lg URLs
+const smallUrl = (p) => p.sm ?? `${p.src}-sm.webp`
+const largeUrl = (p) => p.lg ?? `${p.src}-lg.webp`
+const photoKey = (p) => p.key ?? p.src
+
+// How many photos fit in `limit` grid cells, counting a feature tile as 4 and a tall tile as 2
+function previewCount(photos, limit) {
+  let used = 0
+  let count = 0
+  for (const p of photos) {
+    used += cells[p.span] ?? 1
+    if (used > limit) break
+    count++
+  }
+  return count
+}
+
+// Bento photo grid: shows tiles filling `previewCells` until expanded, opens any photo in a full-screen lightbox
+export default function PhotoGallery({ photos, previewCells }) {
   const [expanded, setExpanded] = useState(false)
   const [active, setActive] = useState(null)
   const gridRef = useRef(null)
+  const preview = previewCount(photos, previewCells)
   const shown = expanded ? photos : photos.slice(0, preview)
 
   const collapse = () => {
@@ -26,15 +47,15 @@ export default function PhotoGallery({ photos, preview }) {
       >
         {shown.map((p, i) => (
           <button
-            key={p.src}
+            key={photoKey(p)}
             type="button"
             onClick={() => setActive(i)}
             aria-haspopup="dialog"
             className={`group relative overflow-hidden rounded-2xl bg-forest-950 ring-1 ring-white/10 focus-visible:ring-4 focus-visible:ring-sun-400 focus-visible:outline-none ${spans[p.span] ?? ''}`}
           >
             <img
-              src={`${p.src}-sm.webp`}
-              srcSet={`${p.src}-sm.webp 640w, ${p.src}-lg.webp ${p.w}w`}
+              src={smallUrl(p)}
+              srcSet={`${smallUrl(p)} 640w, ${largeUrl(p)} ${p.w}w`}
               sizes={p.span === 'feature' ? '(min-width: 768px) 50vw, 100vw' : '(min-width: 768px) 25vw, 50vw'}
               width={p.w}
               height={p.h}
@@ -100,7 +121,7 @@ function Lightbox({ photos, index, onIndex, onClose }) {
   // Warm the cache for the neighbouring photos so arrowing through feels instant
   useEffect(() => {
     if (!open) return
-    for (const step of [1, -1]) new Image().src = `${photos[(index + step + count) % count].src}-lg.webp`
+    for (const step of [1, -1]) new Image().src = largeUrl(photos[(index + step + count) % count])
   }, [open, index, photos, count])
 
   const onKeyDown = (e) => {
@@ -152,8 +173,8 @@ function Lightbox({ photos, index, onIndex, onClose }) {
             onClick={(e) => e.target === e.currentTarget && onClose()}
           >
             <img
-              key={photo.src}
-              src={`${photo.src}-lg.webp`}
+              key={photoKey(photo)}
+              src={largeUrl(photo)}
               width={photo.w}
               height={photo.h}
               alt={photo.alt}
@@ -177,9 +198,14 @@ function Lightbox({ photos, index, onIndex, onClose }) {
             </button>
           </div>
 
-          <p className="mx-auto max-w-3xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-base text-forest-50 sm:text-lg">
-            {photo.alt}
-          </p>
+          <div className="mx-auto max-w-3xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center">
+            <p className="text-base text-forest-50 sm:text-lg">{photo.alt}</p>
+            {(photo.event || photo.date) && (
+              <p className="mt-1 text-sm font-semibold text-sun-300">
+                {[photo.event, formatEventDate(photo.date)].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </dialog>

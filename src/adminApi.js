@@ -67,3 +67,33 @@ export async function listSubmissions() {
 export function updateStatus(form, row, status, submittedAt) {
   return call('update', { token: getToken() || '', form, row: String(row), status, submittedAt })
 }
+
+// ---------- Gallery ----------
+
+// Every uploaded photo, hidden ones included, newest first
+export async function listGallery() {
+  const { photos } = await call('galleryList', { token: getToken() || '' })
+  return photos
+}
+
+// photo: JPEG data URL from compressPhoto; w/h: its size in pixels; event and date (yyyy-mm-dd) may be ''
+export async function uploadGalleryPhoto({ photo, w, h, caption, event, date }) {
+  const result = await call('galleryUpload', {
+    token: getToken() || '',
+    photo,
+    w: String(w),
+    h: String(h),
+    caption,
+    event,
+    date,
+  })
+  return result.photo
+}
+
+export function setGalleryPhotoVisible(id, visible) {
+  return call('galleryUpdate', { token: getToken() || '', id, visible: visible ? 'Yes' : 'No' })
+}
+
+export function deleteGalleryPhoto(id) {
+  return call('galleryDelete', { token: getToken() || '', id })
+}
