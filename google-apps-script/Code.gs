@@ -26,7 +26,7 @@ const STATUS_HEADER = 'Status'
 const SESSION_HOURS = 8
 const MAX_FAILED_LOGINS = 5
 const LOCKOUT_SECONDS = 15 * 60
-const ADMIN_ACTIONS = ['login', 'list', 'update']
+const ADMIN_ACTIONS = ['login', 'list', 'update', 'galleryList', 'galleryUpload', 'galleryUpdate', 'galleryDelete']
 
 // Photos attached to Contact messages (sent as photo1..photo3, base64 JPEG) go to a private Drive folder
 const UPLOAD_FOLDER_NAME = 'ACS Website Uploads'
@@ -75,8 +75,10 @@ function doPost(e) {
   return reply({ ok: true })
 }
 
-// Opening the web app URL in a browser just confirms it is running
-function doGet() {
+// ?action=gallery serves the photos the admin uploaded for the home page gallery.
+// Opening the web app URL without it just confirms it is running.
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'gallery') return reply({ ok: true, photos: publicGallery() })
   return reply({ ok: true, service: 'Adivasi Chhatra Sangh website forms' })
 }
 
@@ -87,6 +89,10 @@ function handleAdmin(params) {
   try {
     if (params.action === 'login') return login(params.password)
     if (!verifyToken(params.token)) return { ok: false, error: 'unauthorized' }
+    if (params.action === 'galleryList') return { ok: true, photos: listGallery(true) }
+    if (params.action === 'galleryUpload') return uploadGalleryPhoto(params)
+    if (params.action === 'galleryUpdate') return updateGalleryPhoto(params)
+    if (params.action === 'galleryDelete') return deleteGalleryPhoto(params)
     return params.action === 'list' ? listSubmissions() : updateStatus(params)
   } catch (err) {
     console.error(err)
@@ -236,10 +242,14 @@ function savePhotos(params) {
   return links.join('\n')
 }
 
-// The upload folder is created on first use and remembered by id, so renaming or moving it is fine
 function uploadFolder() {
+  return savedFolder('UPLOAD_FOLDER_ID', UPLOAD_FOLDER_NAME)
+}
+
+// A folder created on first use and remembered by id in Script properties, so renaming or moving it is fine
+function savedFolder(propKey, name) {
   const props = PropertiesService.getScriptProperties()
-  const id = props.getProperty('UPLOAD_FOLDER_ID')
+  const id = props.getProperty(propKey)
   if (id) {
     try {
       const folder = DriveApp.getFolderById(id)
@@ -248,14 +258,161 @@ function uploadFolder() {
       // Folder was deleted; make a new one below
     }
   }
-  const folder = DriveApp.createFolder(UPLOAD_FOLDER_NAME)
-  props.setProperty('UPLOAD_FOLDER_ID', folder.getId())
+  const folder = DriveApp.createFolder(name)
+  props.setProperty(propKey, folder.getId())
   return folder
 }
 
-// Run once from the Apps Script editor after pasting this code: grants the Drive permission and creates the folder
+// Run once from the Apps Script editor after pasting this code: grants the Drive permission and creates the folders
 function authorize() {
-  console.log(`Photo uploads go to: ${uploadFolder().getUrl()}`)
+  console.log(`Contact photo uploads go to: ${uploadFolder().getUrl()}`)
+  console.log(`Gallery photos go to: ${galleryFolder().getUrl()}`)
+}
+
+// ---------- Gallery (photos the admin uploads for the home page) ----------
+
+// One row per photo in the Gallery tab; the file itself is in a Drive folder that anyone with the link can view,
+// since the website shows it straight from Drive. Hiding a photo only takes it off the website.
+const GALLERY_TAB = 'Gallery'
+const GALLERY_HEADERS = ['Uploaded at', 'File ID', 'Caption', 'Event', 'Event date', 'Width', 'Height', 'Visible']
+const GALLERY_FOLDER_NAME = 'ACS Website Gallery'
+const MAX_GALLERY_BYTES = 4 * 1024 * 1024
+// The public list is cached; admin changes clear it, edits typed into the sheet show within this time
+const GALLERY_CACHE_KEY = 'gallery_public'
+const GALLERY_CACHE_SECONDS = 10 * 60
+
+function galleryFolder() {
+  return savedFolder('GALLERY_FOLDER_ID', GALLERY_FOLDER_NAME)
+}
+
+function gallerySheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet()
+  let sheet = spreadsheet.getSheetByName(GALLERY_TAB)
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(GALLERY_TAB)
+    sheet.appendRow(GALLERY_HEADERS)
+    sheet.getRange(1, 1, 1, GALLERY_HEADERS.length).setFontWeight('bold')
+    sheet.setFrozenRows(1)
+    // Plain text, so Sheets keeps the event date as typed instead of turning it into a date-time
+    sheet.getRange(1, GALLERY_HEADERS.indexOf('Event date') + 1, sheet.getMaxRows(), 1).setNumberFormat('@')
+  }
+  return sheet
+}
+
+// Newest first; hidden photos are left out unless includeHidden
+function listGallery(includeHidden) {
+  const sheet = gallerySheet()
+  if (sheet.getLastRow() < 2) return []
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, GALLERY_HEADERS.length).getValues()
+  const tz = Session.getScriptTimeZone()
+  return data
+    .filter((cells) => cells[1])
+    .map((cells) => ({
+      id: String(cells[1]),
+      uploadedAt: cellText(cells[0]),
+      caption: String(cells[2]),
+      event: String(cells[3]),
+      date: cells[4] instanceof Date ? Utilities.formatDate(cells[4], tz, 'yyyy-MM-dd') : String(cells[4]),
+      w: Number(cells[5]) || 1280,
+      h: Number(cells[6]) || 960,
+      visible: String(cells[7]).trim() !== 'No',
+    }))
+    .filter((photo) => includeHidden || photo.visible)
+    .reverse()
+}
+
+function publicGallery() {
+  const cache = CacheService.getScriptCache()
+  const cached = cache.get(GALLERY_CACHE_KEY)
+  if (cached) return JSON.parse(cached)
+  const photos = listGallery(false).map(({ id, caption, event, date, w, h }) => ({ id, caption, event, date, w, h }))
+  try {
+    cache.put(GALLERY_CACHE_KEY, JSON.stringify(photos), GALLERY_CACHE_SECONDS)
+  } catch (err) {
+    // Over the 100 KB cache limit: still served, just not cached
+  }
+  return photos
+}
+
+// photo: base64 JPEG (data URL prefix allowed); caption required; event and date (yyyy-mm-dd) optional
+function uploadGalleryPhoto(params) {
+  const caption = clean(params.caption).slice(0, 300)
+  if (!caption) return { ok: false, error: 'caption_required' }
+  const date = String(params.date || '')
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'invalid_date' }
+
+  let bytes
+  try {
+    bytes = Utilities.base64Decode(String(params.photo || '').replace(/^data:image\/jpeg;base64,/, ''))
+  } catch (err) {
+    return { ok: false, error: 'invalid_photo' }
+  }
+  // Apps Script bytes are signed, so mask before checking the JPEG start marker FF D8
+  const isJpeg = bytes.length > 2 && (bytes[0] & 0xff) === 0xff && (bytes[1] & 0xff) === 0xd8
+  if (!isJpeg || bytes.length > MAX_GALLERY_BYTES) return { ok: false, error: 'invalid_photo' }
+
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm.ss')
+  const title = caption.replace(/[\\/:*?"<>|\r\n']/g, '').trim().slice(0, 40)
+  const file = galleryFolder().createFile(Utilities.newBlob(bytes, 'image/jpeg', `${stamp} ${title}.jpg`))
+  file.setDescription(caption)
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
+  } catch (err) {
+    // The account doesn't allow link sharing, so the website couldn't show the photo
+    console.error(err)
+    file.setTrashed(true)
+    return { ok: false, error: 'sharing_blocked' }
+  }
+
+  const size = (value) => Math.min(Math.max(Math.round(Number(value)) || 0, 1), 10000)
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    gallerySheet().appendRow([new Date(), file.getId(), caption, clean(params.event).slice(0, 150), date, size(params.w), size(params.h), 'Yes'])
+  } finally {
+    lock.releaseLock()
+  }
+  CacheService.getScriptCache().remove(GALLERY_CACHE_KEY)
+  return { ok: true, photo: listGallery(true)[0] }
+}
+
+function updateGalleryPhoto(params) {
+  if (params.visible !== 'Yes' && params.visible !== 'No') return { ok: false, error: 'invalid_value' }
+  return changeGalleryRow(params.id, (sheet, row) => {
+    sheet.getRange(row, GALLERY_HEADERS.indexOf('Visible') + 1).setValue(params.visible)
+  })
+}
+
+// Removes the row and moves the Drive file to the trash (recoverable there for 30 days)
+function deleteGalleryPhoto(params) {
+  return changeGalleryRow(params.id, (sheet, row) => {
+    sheet.deleteRow(row)
+    try {
+      DriveApp.getFileById(params.id).setTrashed(true)
+    } catch (err) {
+      console.error(err) // Already gone from Drive
+    }
+  })
+}
+
+// Finds the photo's row by Drive file id, so only files listed in the Gallery tab can be changed
+function changeGalleryRow(id, change) {
+  const fileId = String(id || '')
+  if (!fileId) return { ok: false, error: 'not_found' }
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const sheet = gallerySheet()
+    if (sheet.getLastRow() < 2) return { ok: false, error: 'not_found' }
+    const ids = sheet.getRange(2, GALLERY_HEADERS.indexOf('File ID') + 1, sheet.getLastRow() - 1, 1).getValues()
+    const index = ids.findIndex(([value]) => String(value) === fileId)
+    if (index < 0) return { ok: false, error: 'not_found' }
+    change(sheet, index + 2)
+  } finally {
+    lock.releaseLock()
+  }
+  CacheService.getScriptCache().remove(GALLERY_CACHE_KEY)
+  return { ok: true }
 }
 
 // ---------- Helpers ----------

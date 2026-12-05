@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import {
   Download,
   Image as ImageIcon,
+  Images,
   Inbox,
   LoaderCircle,
   LogOut,
@@ -14,7 +15,13 @@ import {
 } from 'lucide-react'
 import { org } from '../data/content'
 import { Logo } from './ui'
+import AdminGallery from './AdminGallery'
 import { listSubmissions, updateStatus } from '../adminApi'
+
+const sections = [
+  { key: 'submissions', label: 'Submissions', icon: Inbox },
+  { key: 'gallery', label: 'Gallery', icon: Images },
+]
 
 const ISSUE_SUBJECT = 'Report an issue at college / hostel'
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -96,6 +103,7 @@ export default function AdminDashboard({ onLogout, onExpired }) {
   const [fieldFilter, setFieldFilter] = useState('')
   const [saving, setSaving] = useState({})
   const [rowErrors, setRowErrors] = useState({})
+  const [section, setSection] = useState('submissions')
 
   async function load() {
     setLoading(true)
@@ -223,153 +231,172 @@ export default function AdminDashboard({ onLogout, onExpired }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-forest-900 sm:text-3xl">Submissions</h1>
-            <p className="text-sm text-forest-800/70">
-              {updatedAt
-                ? `Updated ${updatedAt.toLocaleTimeString('en-IN', { timeStyle: 'short' })}`
-                : 'From the website’s Contact and Join forms'}
-            </p>
-          </div>
-          <div className="flex gap-2">
+        <nav aria-label="Admin sections" className="mb-6 flex gap-1 rounded-full bg-white p-1 ring-1 ring-forest-100 sm:w-fit">
+          {sections.map((s) => (
             <button
-              onClick={load}
-              disabled={loading}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2 font-bold text-forest-800 ring-1 ring-forest-200 hover:bg-forest-50 disabled:opacity-60"
+              key={s.key}
+              aria-current={section === s.key ? 'page' : undefined}
+              onClick={() => setSection(s.key)}
+              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold transition sm:flex-none ${
+                section === s.key ? 'bg-forest-700 text-white' : 'text-forest-800 hover:bg-forest-50'
+              }`}
             >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Refresh
+              <s.icon size={16} /> {s.label}
             </button>
-            <button
-              onClick={exportCsv}
-              disabled={!current || visible.length === 0}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-forest-700 px-4 py-2 font-bold text-white hover:bg-forest-800 disabled:opacity-50"
-            >
-              <Download size={16} /> Export CSV
-            </button>
-          </div>
-        </div>
+          ))}
+        </nav>
 
-        {loadError && (
-          <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-red-50 p-4 text-red-800 ring-1 ring-red-200">
-            <p className="min-w-0 flex-1">{loadError}</p>
-            <button onClick={load} className="font-bold underline">
-              Try again
-            </button>
-          </div>
-        )}
+        {section === 'gallery' && <AdminGallery onExpired={onExpired} />}
 
-        {!forms && loading && <LoadingCards />}
-
-        {forms && (
-          <>
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-              <Tile label="Total messages" value={stats.messages} />
-              <Tile label="Open issues" value={stats.openIssues} alert={stats.openIssues > 0} />
-              <Tile label="New applications" value={stats.newApplications} />
-              <Tile label="Last 7 days" value={stats.lastWeek} />
+        <div hidden={section !== 'submissions'}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-extrabold text-forest-900 sm:text-3xl">Submissions</h1>
+              <p className="text-sm text-forest-800/70">
+                {updatedAt
+                  ? `Updated ${updatedAt.toLocaleTimeString('en-IN', { timeStyle: 'short' })}`
+                  : 'From the website’s Contact and Join forms'}
+              </p>
             </div>
+            <div className="flex gap-2">
+              <button
+                onClick={load}
+                disabled={loading}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2 font-bold text-forest-800 ring-1 ring-forest-200 hover:bg-forest-50 disabled:opacity-60"
+              >
+                <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Refresh
+              </button>
+              <button
+                onClick={exportCsv}
+                disabled={!current || visible.length === 0}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-forest-700 px-4 py-2 font-bold text-white hover:bg-forest-800 disabled:opacity-50"
+              >
+                <Download size={16} /> Export CSV
+              </button>
+            </div>
+          </div>
 
-            <div className="mt-8 flex gap-2 border-b border-forest-200" role="tablist">
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  role="tab"
-                  aria-selected={tab === t.key}
-                  onClick={() => switchTab(t.key)}
-                  className={`-mb-px inline-flex items-center gap-2 border-b-[3px] px-3 py-2.5 font-bold transition sm:px-4 ${
-                    tab === t.key
-                      ? 'border-sun-500 text-forest-900'
-                      : 'border-transparent text-forest-800/60 hover:text-forest-900'
-                  }`}
-                >
-                  {t.label}
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${
-                      tab === t.key ? 'bg-forest-700 text-white' : 'bg-forest-100 text-forest-700'
+          {loadError && (
+            <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-red-50 p-4 text-red-800 ring-1 ring-red-200">
+              <p className="min-w-0 flex-1">{loadError}</p>
+              <button onClick={load} className="font-bold underline">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!forms && loading && <LoadingCards />}
+
+          {forms && (
+            <>
+              <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <Tile label="Total messages" value={stats.messages} />
+                <Tile label="Open issues" value={stats.openIssues} alert={stats.openIssues > 0} />
+                <Tile label="New applications" value={stats.newApplications} />
+                <Tile label="Last 7 days" value={stats.lastWeek} />
+              </div>
+
+              <div className="mt-8 flex gap-2 border-b border-forest-200" role="tablist">
+                {tabs.map((t) => (
+                  <button
+                    key={t.key}
+                    role="tab"
+                    aria-selected={tab === t.key}
+                    onClick={() => switchTab(t.key)}
+                    className={`-mb-px inline-flex items-center gap-2 border-b-[3px] px-3 py-2.5 font-bold transition sm:px-4 ${
+                      tab === t.key
+                        ? 'border-sun-500 text-forest-900'
+                        : 'border-transparent text-forest-800/60 hover:text-forest-900'
                     }`}
                   >
-                    {forms[t.key].rows.length}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-              <label className="relative block">
-                <span className="sr-only">Search</span>
-                <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-forest-400" />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={tab === 'contact' ? 'Search name, phone, email, message' : 'Search name, phone, email, college'}
-                  className={`${selectClass} pl-10`}
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3 sm:contents">
-                <select
-                  aria-label="Filter by status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className={`${selectClass} sm:w-44`}
-                >
-                  <option value="">All statuses</option>
-                  {current.statuses.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={tab === 'contact' ? 'Filter by subject' : 'Filter by district'}
-                  value={fieldFilter}
-                  onChange={(e) => setFieldFilter(e.target.value)}
-                  className={`${selectClass} sm:w-56`}
-                >
-                  <option value="">{tabInfo.filterLabel}</option>
-                  {filterOptions.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
+                    {t.label}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${
+                        tab === t.key ? 'bg-forest-700 text-white' : 'bg-forest-100 text-forest-700'
+                      }`}
+                    >
+                      {forms[t.key].rows.length}
+                    </span>
+                  </button>
+                ))}
               </div>
-            </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-forest-800/70">
-              <p>
-                Showing {visible.length} of {current.rows.length}
-              </p>
-              {filtersActive && (
-                <button onClick={clearFilters} className="font-bold text-forest-700 hover:underline">
-                  Clear filters
-                </button>
-              )}
-            </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+                <label className="relative block">
+                  <span className="sr-only">Search</span>
+                  <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-forest-400" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={tab === 'contact' ? 'Search name, phone, email, message' : 'Search name, phone, email, college'}
+                    className={`${selectClass} pl-10`}
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3 sm:contents">
+                  <select
+                    aria-label="Filter by status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className={`${selectClass} sm:w-44`}
+                  >
+                    <option value="">All statuses</option>
+                    {current.statuses.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={tab === 'contact' ? 'Filter by subject' : 'Filter by district'}
+                    value={fieldFilter}
+                    onChange={(e) => setFieldFilter(e.target.value)}
+                    className={`${selectClass} sm:w-56`}
+                  >
+                    <option value="">{tabInfo.filterLabel}</option>
+                    {filterOptions.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-            {visible.length === 0 ? (
-              <div className="mt-4 rounded-2xl bg-white px-6 py-14 text-center ring-1 ring-forest-100">
-                <Inbox className="mx-auto text-forest-300" size={44} />
-                <p className="mt-3 font-semibold text-forest-900">
-                  {current.rows.length === 0 ? tabInfo.empty : 'No entries match these filters.'}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-forest-800/70">
+                <p>
+                  Showing {visible.length} of {current.rows.length}
                 </p>
+                {filtersActive && (
+                  <button onClick={clearFilters} className="font-bold text-forest-700 hover:underline">
+                    Clear filters
+                  </button>
+                )}
               </div>
-            ) : (
-              <div className="mt-4 space-y-4">
-                {visible.map((row) => {
-                  const key = `${tab}-${row.id}`
-                  return (
-                    <EntryCard
-                      key={key}
-                      form={current}
-                      row={row}
-                      saving={saving[key]}
-                      error={rowErrors[key]}
-                      onStatusChange={(status) => changeStatus(tab, row, status)}
-                    />
-                  )
-                })}
-              </div>
-            )}
-          </>
-        )}
+
+              {visible.length === 0 ? (
+                <div className="mt-4 rounded-2xl bg-white px-6 py-14 text-center ring-1 ring-forest-100">
+                  <Inbox className="mx-auto text-forest-300" size={44} />
+                  <p className="mt-3 font-semibold text-forest-900">
+                    {current.rows.length === 0 ? tabInfo.empty : 'No entries match these filters.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {visible.map((row) => {
+                    const key = `${tab}-${row.id}`
+                    return (
+                      <EntryCard
+                        key={key}
+                        form={current}
+                        row={row}
+                        saving={saving[key]}
+                        error={rowErrors[key]}
+                        onStatusChange={(status) => changeStatus(tab, row, status)}
+                      />
+                    )
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </main>
     </div>
   )

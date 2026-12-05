@@ -1,9 +1,10 @@
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import {
   campaigns,
   galleryPhotos,
-  galleryPreview,
+  galleryPreviewCells,
   heroPhotos,
   news,
   org,
@@ -16,8 +17,22 @@ import { Button, Hills, SectionHeading } from '../components/ui'
 import PhotoGallery from '../components/PhotoGallery'
 import PhotoSlider from '../components/PhotoSlider'
 import SocialLinks from '../components/SocialLinks'
+import { fetchGalleryPhotos } from '../galleryApi'
 
 export default function Home() {
+  // Photos uploaded from /admin go before the bundled ones; if they can't be loaded, the bundled ones still show
+  const [uploaded, setUploaded] = useState([])
+  useEffect(() => {
+    let active = true
+    fetchGalleryPhotos()
+      .then((photos) => active && setUploaded(photos))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+  const photos = useMemo(() => [...uploaded, ...galleryPhotos], [uploaded])
+
   return (
     <>
       {/* Hero */}
@@ -162,7 +177,7 @@ export default function Home() {
             subtitle="Rallies, sit-ins, signature campaigns and celebrations — moments from the Sangh's work across Jharkhand."
           />
           <div className="mt-10 sm:mt-12">
-            <PhotoGallery photos={galleryPhotos} preview={galleryPreview} />
+            <PhotoGallery photos={photos} previewCells={galleryPreviewCells} />
           </div>
         </div>
       </section>

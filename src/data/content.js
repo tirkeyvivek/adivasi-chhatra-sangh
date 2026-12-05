@@ -29,8 +29,10 @@ export const org = {
   email: 'adivasichhatrasanghjh@gmail.com',
 }
 
-// Web app URL of the Google Apps Script that saves Contact and Join forms to the Google Sheet
+// Web app URL of the Google Apps Script that saves Contact and Join forms to the Google Sheet.
+// VITE_FORMS_ENDPOINT in .env.local points a local copy at a test script instead.
 export const formsEndpoint =
+  import.meta.env.VITE_FORMS_ENDPOINT ||
   'https://script.google.com/macros/s/AKfycbycMDQYe-qxyDcTDJO_K4RwPZDCJV7vcAlh9ZFWRa8x47K6f9h-4EGTOBfAlDreo5tt/exec'
 
 // Social profiles. Entries with an empty url are hidden.
@@ -59,8 +61,9 @@ export const heroPhotos = [
 ]
 
 // Home gallery. Each src has -sm.webp (640 wide) and -lg.webp (w × h) copies made from public/photos/pics/*.jpeg.
-// span: 'feature' = 2×2 tile, 'tall' = 1×2 tile. The first `galleryPreview` tiles fill exactly 4 rows on desktop.
-export const galleryPreview = 11
+// span: 'feature' = 2×2 tile, 'tall' = 1×2 tile. Photos the admin uploads (src/galleryApi.js) come first.
+// Before "View all", tiles are shown until they fill this many grid cells: 16 = 4 full rows on desktop.
+export const galleryPreviewCells = 16
 export const galleryPhotos = [
   { src: '/photos/gallery/10', w: 1280, h: 960, span: 'feature', alt: 'Thousands gather at a rally ground in traditional red-and-white attire' },
   { src: '/photos/gallery/34', w: 960, h: 1280, span: 'tall', alt: 'Dancers in feathered headgear perform a traditional dance' },
