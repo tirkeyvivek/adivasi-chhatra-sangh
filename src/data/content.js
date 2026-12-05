@@ -308,6 +308,19 @@ export const picnicDefaults = {
   ],
 }
 
+// Universities offered in the picnic booking form; "Other" lets the student type a name
+export const picnicUniversities = [
+  'Ranchi University, Ranchi',
+  'Dr. Shyama Prasad Mukherjee University (DSPMU), Ranchi',
+  'Central University of Jharkhand, Ranchi',
+  'Birsa Agricultural University, Ranchi',
+  'Kolhan University, Chaibasa',
+  'Vinoba Bhave University, Hazaribagh',
+  'Sido Kanhu Murmu University, Dumka',
+  'Nilamber-Pitamber University, Medininagar',
+  'Binod Bihari Mahto Koylanchal University, Dhanbad',
+]
+
 export const leaders = [
   {
     name: 'Sushil Oraon',

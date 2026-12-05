@@ -645,6 +645,8 @@ const BOOKING_TAB = 'Picnic Bookings'
 const BOOKING_HEADERS = [
   'Booked at', 'Code', 'Picnic date', 'Name', 'Department / College', 'Mobile',
   'Status', 'Ticket no.', 'Fee paid', 'Paid at', 'Checked in at',
+  // Added later, so they come after the first columns of tabs made before them
+  'Email', 'University', 'Address', 'Course', 'Session',
 ]
 const BOOKING_STATUSES = ['Pending', 'Paid', 'Cancelled']
 const MAX_BOOKINGS = 3000
@@ -676,6 +678,13 @@ function bookingSheet() {
     sheet.appendRow(BOOKING_HEADERS)
     sheet.getRange(1, 1, 1, BOOKING_HEADERS.length).setFontWeight('bold')
     sheet.setFrozenRows(1)
+  } else if (sheet.getLastColumn() < BOOKING_HEADERS.length) {
+    // A tab made before the newer columns existed gets their headers
+    const from = sheet.getLastColumn() + 1
+    sheet
+      .getRange(1, from, 1, BOOKING_HEADERS.length - from + 1)
+      .setValues([BOOKING_HEADERS.slice(from - 1)])
+      .setFontWeight('bold')
   }
   return sheet
 }
@@ -701,12 +710,20 @@ function readBookings(sheet) {
       fee: asNumber(cells[8]),
       paidAt: cellText(cells[9]),
       checkedInAt: cellText(cells[10]),
+      email: asText(cells[11]),
+      university: asText(cells[12]),
+      address: asText(cells[13]),
+      course: asText(cells[14]),
+      session: asText(cells[15]),
     }))
     .filter((b) => BOOKING_CODE.test(b.code))
 }
 
 // Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
-const BOOKING_FORMATS = ['dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm']
+const BOOKING_FORMATS = [
+  'dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm',
+  '@', '@', '@', '@', '@',
+]
 
 function appendBooking(sheet, values) {
   const row = sheet.getLastRow() + 1
@@ -750,6 +767,14 @@ function bookPicnic(params) {
   }
   const name = clean(params.name).slice(0, 100)
   const department = clean(params.department).slice(0, 150)
+  const university = clean(params.university).slice(0, 150)
+  const address = clean(params.address).slice(0, 300)
+  const course = ['UG', 'PG'].indexOf(params.course) >= 0 ? params.course : ''
+  const session = clean(params.session).slice(0, 20)
+  const email = clean(params.email).slice(0, 150)
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
+  if (!university) return { ok: false, error: 'university_required' }
+  if (!course) return { ok: false, error: 'course_required' }
   const phone = mobileNumber(params.phone)
   if (!name) return { ok: false, error: 'name_required' }
   if (!phone) return { ok: false, error: 'invalid_phone' }
@@ -769,7 +794,10 @@ function bookPicnic(params) {
     if (forPicnic.length >= MAX_BOOKINGS) return { ok: false, error: 'bookings_closed' }
     // One booking per mobile number; the link is not handed out again, so a number can't be used to look someone up
     if (forPicnic.some((b) => b.phone === phone && b.status !== 'Cancelled')) return { ok: false, error: 'already_booked' }
-    appendBooking(sheet, [new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', ''])
+    appendBooking(sheet, [
+      new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', '',
+      email, university, address, course, session,
+    ])
     // Write now, before the lock is released, so a second request sees this booking
     SpreadsheetApp.flush()
   } finally {
@@ -782,7 +810,15 @@ function bookPicnic(params) {
       MailApp.sendEmail(
         NOTIFY_EMAIL,
         `New picnic booking request: ${name}`,
-        `Name: ${name}\nDepartment / College: ${department}\nMobile: ${phone}\n\nMark it Paid in the website admin (Tickets) once the fee is received.`
+        [
+          `Name: ${name}`,
+          `Mobile: ${phone}`,
+          `Email: ${email}`,
+          `University: ${university}`,
+          `Department / College: ${department}`,
+          `Course: ${course}  Session: ${session}`,
+          `Address: ${address}`,
+        ].join('\n') + `\n\nMark it Paid in the website admin (Tickets) once the fee is received.`
       )
     } catch (err) {
       console.error(err)
@@ -805,6 +841,7 @@ function ticketView(code) {
       status: booking.status,
       name: booking.name,
       department: booking.department,
+      university: booking.university,
       phoneEnd: booking.phone.slice(-4),
       ticketNo: booking.status === 'Paid' ? booking.ticketNo : '',
       fee: booking.status === 'Paid' ? booking.fee : '',
