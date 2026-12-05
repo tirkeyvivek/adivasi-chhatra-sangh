@@ -42,11 +42,18 @@ async function post(action, fields) {
   return data
 }
 
-// Sends a booking request (name, phone, email, university, department, course, session, address, website);
-// returns the code of the new ticket link
+// Sends a booking request (name, phone, email, university, department, course, session, address, website).
+// Resolves to { code, payment }: code opens the ticket; payment ({ orderId, sessionId, mode }) is set when the
+// fee is paid online, to open Cashfree's payment window with.
 export async function bookPicnic(fields) {
-  const { code } = await post('picnicBook', fields)
-  return code
+  const { code, payment = null } = await post('picnicBook', { ...fields, returnUrl: window.location.origin })
+  return { code, payment }
+}
+
+// For a booking still unpaid: { paid: true } or { payment } to open the payment window again
+export async function payForBooking(code) {
+  const { paid = false, payment = null } = await post('picnicPay', { code, returnUrl: window.location.origin })
+  return { paid, payment }
 }
 
 export async function fetchTicket(code) {

@@ -81,7 +81,7 @@ const ADMIN_ACTIONS = [
   'picnicBookings', 'picnicBookingUpdate', 'picnicGateLink',
 ]
 // Picnic actions anyone can call: request a booking, and (with a volunteer key) check a ticket in at the gate
-const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicCheckIn', 'picnicGateVerify']
+const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicPay', 'picnicCheckIn', 'picnicGateVerify']
 
 // Photos attached to Contact messages (sent as photo1..photo3, base64 JPEG) go to a private Drive folder
 const UPLOAD_FOLDER_NAME = 'ACS Website Uploads'
@@ -221,10 +221,12 @@ function createOrder(params) {
 
 // Called by the website after the payment popup closes, and when Cashfree sends someone back to /join
 function checkPayment(orderId) {
-  if (!/^ACS-[0-9a-f-]{36}$/.test(String(orderId || ''))) return { ok: false, error: 'invalid_order' }
+  const id = String(orderId || '')
+  const picnicOrder = PICNIC_ORDER.test(id)
+  if (!picnicOrder && !/^ACS-[0-9a-f-]{36}$/.test(id)) return { ok: false, error: 'invalid_order' }
   if (!cashfreeConfig()) return { ok: false, error: 'payment_unavailable' }
   try {
-    return Object.assign({ ok: true }, settleOrder(orderId))
+    return Object.assign({ ok: true }, picnicOrder ? settlePicnicOrder(id) : settleOrder(id))
   } catch (err) {
     console.error(err)
     return { ok: false, error: 'server_error' }
@@ -301,6 +303,7 @@ function settleOrder(orderId) {
 // the website could confirm them, and marks orders Expired once Cashfree closes them.
 function checkPendingPayments() {
   if (!cashfreeConfig()) return
+  checkPendingPicnicPayments()
   const form = FORMS.join
   const sheet = getSheet(form, false)
   if (!sheet || sheet.getLastRow() < 2) return
@@ -315,6 +318,23 @@ function checkPendingPayments() {
       console.error(err)
     }
   })
+}
+
+// Picnic bookings still waiting for their online payment (same 15-minute schedule)
+function checkPendingPicnicPayments() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BOOKING_TAB)
+  if (!sheet) return
+  // Orders close after ORDER_HOURS, so bookings left unpaid for days aren't asked about again
+  const since = Date.now() - 3 * 24 * 60 * 60 * 1000
+  readBookings(sheet)
+    .filter((b) => b.status === 'Pending' && b.orderId && new Date(b.bookedAt).getTime() >= since)
+    .forEach((b) => {
+      try {
+        settlePicnicOrder(b.orderId)
+      } catch (err) {
+        console.error(err)
+      }
+    })
 }
 
 // Run once from the Apps Script editor after adding the Cashfree keys: grants the permission to call Cashfree
@@ -898,7 +918,8 @@ function publicPicnic() {
   const cached = cache.get(PICNIC_CACHE_KEY)
   if (cached) return JSON.parse(cached)
   const picnic = readPicnic()
-  const result = { saved: picnic !== null, picnic: picnic && picnic.published ? picnic : null }
+  const shown = picnic && picnic.published ? Object.assign({}, picnic, { payOnline: Boolean(cashfreeConfig()) }) : null
+  const result = { saved: picnic !== null, picnic: shown }
   try {
     cache.put(PICNIC_CACHE_KEY, JSON.stringify(result), PICNIC_CACHE_SECONDS)
   } catch (err) {
@@ -1061,6 +1082,7 @@ const BOOKING_HEADERS = [
   'Status', 'Ticket no.', 'Fee paid', 'Paid at', 'Checked in at',
   // Added later, so they come after the first columns of tabs made before them
   'Email', 'University', 'Address', 'Course', 'Session',
+  'Order ID', 'Payment Ref',
 ]
 const BOOKING_STATUSES = ['Pending', 'Paid', 'Cancelled']
 const MAX_BOOKINGS = 3000
@@ -1074,6 +1096,7 @@ const BOOKING_EMAIL_LIMIT = 15
 function handlePicnicPublic(params) {
   try {
     if (params.action === 'picnicBook') return bookPicnic(params)
+    if (params.action === 'picnicPay') return payForBooking(params)
     if (params.action === 'picnicTicket') return ticketView(params.code)
     if (params.action === 'picnicGateVerify') return { ok: verifyGateKey(params.key) }
     if (params.action === 'picnicCheckIn') return checkInTicket(params)
@@ -1129,6 +1152,8 @@ function readBookings(sheet) {
       address: asText(cells[13]),
       course: asText(cells[14]),
       session: asText(cells[15]),
+      orderId: String(cells[16]),
+      paymentRef: String(cells[17]),
     }))
     .filter((b) => BOOKING_CODE.test(b.code))
 }
@@ -1136,7 +1161,7 @@ function readBookings(sheet) {
 // Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
 const BOOKING_FORMATS = [
   'dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm',
-  '@', '@', '@', '@', '@',
+  '@', '@', '@', '@', '@', '@', '@',
 ]
 
 function appendBooking(sheet, values) {
@@ -1201,6 +1226,17 @@ function bookPicnic(params) {
   cache.put(BOOKING_RATE_KEY, String(recent + 1), BOOKING_RATE_SECONDS)
 
   const code = Utilities.getUuid().replace(/-/g, '')
+  // With Cashfree set up, the fee is paid online right away: the order is made before the row is saved,
+  // so if Cashfree fails nothing is stored and the student can try again
+  let order = null
+  if (cashfreeConfig()) {
+    try {
+      order = createPicnicOrder(picnic, code, { name, phone, email }, params.returnUrl)
+    } catch (err) {
+      console.error(err)
+      return { ok: false, error: err.message === 'no_fee' ? 'bookings_closed' : 'payment_unavailable' }
+    }
+  }
   const lock = LockService.getScriptLock()
   lock.waitLock(10000)
   try {
@@ -1208,16 +1244,22 @@ function bookPicnic(params) {
     const forPicnic = readBookings(sheet).filter((b) => b.picnicDate === picnic.date)
     if (forPicnic.length >= MAX_BOOKINGS) return { ok: false, error: 'bookings_closed' }
     // One booking per mobile number; the link is not handed out again, so a number can't be used to look someone up
-    if (forPicnic.some((b) => b.phone === phone && b.status !== 'Cancelled')) return { ok: false, error: 'already_booked' }
+    const same = forPicnic.filter((b) => b.phone === phone && b.status !== 'Cancelled')
+    if (same.some((b) => b.status === 'Paid' || !order)) return { ok: false, error: 'already_booked' }
+    // Paying online: an earlier booking whose payment was never finished gives way to this one
+    same.forEach((b) => setBookingCells(sheet, b.row, { Status: 'Cancelled' }))
     appendBooking(sheet, [
       new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', '',
-      email, university, address, course, session,
+      email, university, address, course, session, order ? order.orderId : '', '',
     ])
     // Write now, before the lock is released, so a second request sees this booking
     SpreadsheetApp.flush()
   } finally {
     lock.releaseLock()
   }
+
+  // Online payers are announced once they have paid (see settlePicnicOrder)
+  if (order) return { ok: true, code, payment: { orderId: order.orderId, sessionId: order.sessionId, mode: order.mode } }
 
   // Emails stop when bookings come in very fast; they all show under Tickets anyway
   if (NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
@@ -1262,6 +1304,7 @@ function ticketView(code) {
       fee: booking.status === 'Paid' ? booking.fee : '',
       checkedInAt: booking.checkedInAt,
       picnicDate: booking.picnicDate,
+      payOnline: booking.status === 'Pending' && Boolean(cashfreeConfig()) && Boolean(current) && booking.picnicDate >= todayText(),
       // Details of the picnic the ticket is for, while it is still the current one
       picnic: current
         ? {
@@ -1341,14 +1384,7 @@ function updateBooking(params) {
     if (params.status) changes['Status'] = params.status
     if (params.status === 'Paid') {
       const picnic = readPicnic()
-      if (booking.ticketNo === '') {
-        // Next number for this picnic, starting from the admin's start number (so it can follow the paper ticket book)
-        const start = Math.max(Number(picnic && picnic.ticketStart) || 1, 1)
-        const used = all
-          .filter((b) => b.picnicDate === booking.picnicDate && Number.isFinite(b.ticketNo))
-          .map((b) => b.ticketNo)
-        changes['Ticket no.'] = Math.max(start - 1, ...used) + 1
-      }
+      if (booking.ticketNo === '') changes['Ticket no.'] = nextTicketNo(picnic, all, booking.picnicDate)
       // Everyone pays the same fee: the amount in the picnic's contribution (e.g. ₹499)
       changes['Fee paid'] = defaultFee(picnic)
       if (!booking.paidAt) changes['Paid at'] = new Date()
@@ -1361,6 +1397,177 @@ function updateBooking(params) {
     return { ok: true, booking: updated }
   } finally {
     lock.releaseLock()
+  }
+}
+
+// Next ticket number for a picnic, starting from the admin's start number (so it can follow the paper ticket book).
+// Call while holding the script lock.
+function nextTicketNo(picnic, all, picnicDate) {
+  const start = Math.max(Number(picnic && picnic.ticketStart) || 1, 1)
+  const used = all.filter((b) => b.picnicDate === picnicDate && Number.isFinite(b.ticketNo)).map((b) => b.ticketNo)
+  return Math.max(start - 1, ...used) + 1
+}
+
+// ---------- Picnic fee (Cashfree) ----------
+
+const PICNIC_ORDER = /^PIC-[0-9a-f-]{36}$/
+
+// A Cashfree order for the picnic fee. The amount comes from the picnic's contribution, never from the browser.
+// returnUrl: the website's address, where Cashfree sends people back when it can't use its popup.
+function createPicnicOrder(picnic, code, person, returnUrl) {
+  const fee = defaultFee(picnic)
+  if (!(fee > 0)) throw new Error('no_fee')
+  const orderId = `PIC-${Utilities.getUuid()}`
+  const expires = new Date(Date.now() + ORDER_HOURS * 60 * 60 * 1000)
+  const customer = { customer_id: `P${person.phone}`, customer_phone: person.phone }
+  if (person.name && person.name.length >= 3) customer.customer_name = person.name.slice(0, 100)
+  if (validEmail(person.email) && person.email.length <= 100) customer.customer_email = person.email
+  const body = {
+    order_id: orderId,
+    order_amount: fee,
+    order_currency: 'INR',
+    customer_details: customer,
+    order_note: `Picnic fee ${picnic.date}`,
+    order_expiry_time: Utilities.formatDate(expires, 'Asia/Kolkata', "yyyy-MM-dd'T'HH:mm:ssXXX"),
+  }
+  const site = String(returnUrl || '')
+  if (/^https:\/\/[^\s/?#]+$/.test(site)) body.order_meta = { return_url: `${site}/picnic/ticket/${code}?order_id=${orderId}` }
+  const order = cashfree('post', '/orders', body)
+  return { orderId, sessionId: order.payment_session_id, mode: cashfreeConfig().mode }
+}
+
+// Public: pay (again) for a booking that is still unpaid, e.g. after closing the payment window.
+// Reuses the open order when Cashfree still has it, otherwise makes a new one.
+function payForBooking(params) {
+  if (!cashfreeConfig()) return { ok: false, error: 'payment_unavailable' }
+  const key = String(params.code || '')
+  if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
+  const picnic = readPicnic()
+  const sheet = bookingSheet()
+  const booking = readBookings(sheet).find((b) => b.code === key)
+  if (!booking) return { ok: false, error: 'not_found' }
+  if (booking.status === 'Paid') return { ok: true, paid: true }
+  if (booking.status !== 'Pending' || !picnic || picnic.date !== booking.picnicDate || picnic.date < todayText()) {
+    return { ok: false, error: 'bookings_closed' }
+  }
+  if (booking.orderId) {
+    const result = settlePicnicOrder(booking.orderId)
+    if (result.paid) return { ok: true, paid: true }
+    if (result.sessionId) return { ok: true, payment: { orderId: booking.orderId, sessionId: result.sessionId, mode: result.mode } }
+  }
+  let order
+  try {
+    order = createPicnicOrder(picnic, key, booking, params.returnUrl)
+  } catch (err) {
+    console.error(err)
+    return { ok: false, error: 'payment_unavailable' }
+  }
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const current = readBookings(sheet).find((b) => b.code === key)
+    if (!current || current.status !== 'Pending') return { ok: false, error: 'bookings_closed' }
+    setBookingCells(sheet, current.row, { 'Order ID': order.orderId })
+    SpreadsheetApp.flush()
+  } finally {
+    lock.releaseLock()
+  }
+  return { ok: true, payment: { orderId: order.orderId, sessionId: order.sessionId, mode: order.mode } }
+}
+
+// Asks Cashfree for a picnic order's status. When it is paid, the booking is marked Paid and gets its ticket
+// number, once; the organisers and the student are emailed.
+function settlePicnicOrder(orderId) {
+  const order = cashfree('get', `/orders/${orderId}`)
+  const paid = order.order_status === 'PAID'
+  const expired = order.order_status === 'EXPIRED' || order.order_status === 'TERMINATED'
+  let payment = null
+  if (paid) {
+    try {
+      payment = successfulPayment(orderId)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  let booking = null
+  let justPaid = false
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const sheet = bookingSheet()
+    const all = readBookings(sheet)
+    booking = all.find((b) => b.orderId === orderId) || null
+    // Money received counts even if the booking was cancelled meanwhile (e.g. replaced by a newer one)
+    if (booking && paid && booking.status !== 'Paid') {
+      const changes = {
+        Status: 'Paid',
+        'Fee paid': Number(order.order_amount) || defaultFee(readPicnic()),
+        'Paid at': new Date(),
+        'Payment Ref': payment ? paymentRef(payment) : `Cashfree order ${orderId}`,
+      }
+      if (booking.ticketNo === '') changes['Ticket no.'] = nextTicketNo(readPicnic(), all, booking.picnicDate)
+      setBookingCells(sheet, booking.row, changes)
+      SpreadsheetApp.flush()
+      booking = readBookings(sheet).find((b) => b.orderId === orderId)
+      justPaid = true
+    }
+  } finally {
+    lock.releaseLock()
+  }
+  if (justPaid) emailTicket(booking)
+
+  return {
+    paid,
+    expired,
+    code: booking ? booking.code : '',
+    // Lets the website reopen the payment window for an order that is still open
+    sessionId: paid || expired ? '' : order.payment_session_id,
+    mode: cashfreeConfig().mode,
+  }
+}
+
+// Emails the organisers, and the student their ticket link. The link uses the SITE_URL script property
+// (e.g. https://your-site.vercel.app); without it the student email is skipped. Failures never undo a payment.
+function emailTicket(booking) {
+  const site = String(PropertiesService.getScriptProperties().getProperty('SITE_URL') || '').replace(/\/+$/, '')
+  const link = /^https:\/\/[^\s/?#]+$/.test(site) ? `${site}/picnic/ticket/${booking.code}` : ''
+  if (NOTIFY_EMAIL) {
+    try {
+      MailApp.sendEmail(
+        NOTIFY_EMAIL,
+        `Picnic ticket ${booking.ticketNo} paid online: ${booking.name}`,
+        [
+          `Ticket no.: ${booking.ticketNo}`,
+          `Name: ${booking.name}`,
+          `Mobile: ${booking.phone}`,
+          `Email: ${booking.email}`,
+          `University: ${booking.university}`,
+          `Department / College: ${booking.department}`,
+          `Course: ${booking.course}  Session: ${booking.session}`,
+          `Address: ${booking.address}`,
+          `Fee: ₹${booking.fee} (${booking.paymentRef})`,
+        ].join('\n')
+      )
+    } catch (err) {
+      console.error(err)
+    }
+  }
+  if (link && validEmail(booking.email)) {
+    try {
+      MailApp.sendEmail({
+        to: booking.email,
+        subject: `आपका पिकनिक टिकट (क्रम सं0 ${booking.ticketNo}) — आदिवासी छात्र संघ`,
+        body:
+          `जय जोहार ${booking.name}!\n\n` +
+          `₹${booking.fee} picnic fee received. Your ticket no. is ${booking.ticketNo}.\n` +
+          `Open your ticket and show its QR code at the gate:\n${link}\n\n` +
+          `Adivasi Chhatra Sangh, Jharkhand`,
+        name: 'Adivasi Chhatra Sangh',
+      })
+    } catch (err) {
+      console.error(err)
+    }
   }
 }
 

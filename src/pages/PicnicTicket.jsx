@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   Copy,
+  IndianRupee,
   LoaderCircle,
   MessageCircle,
   Phone,
@@ -15,7 +16,16 @@ import {
 } from 'lucide-react'
 import PaperTicket from '../components/PaperTicket'
 import QrCode from '../components/QrCode'
-import { checkInTicket, fetchTicket, gateKey, setGateKey, ticketUrl, verifyGateKey } from '../picnicApi'
+import { checkPayment, payAndConfirm } from '../payment'
+import {
+  checkInTicket,
+  fetchTicket,
+  gateKey,
+  payForBooking,
+  setGateKey,
+  ticketUrl,
+  verifyGateKey,
+} from '../picnicApi'
 
 const loadErrors = {
   not_found: 'This ticket link is not valid. Check that the whole link was copied.',
@@ -39,6 +49,12 @@ export default function PicnicTicket() {
     setLoading(true)
     setError('')
     try {
+      // Back from Cashfree's payment page: have the server confirm the payment before showing the ticket
+      const orderId = new URLSearchParams(window.location.search).get('order_id')
+      if (orderId) {
+        window.history.replaceState(null, '', window.location.pathname)
+        await checkPayment(orderId).catch(() => {})
+      }
       setTicket(await fetchTicket(code))
     } catch (err) {
       setError(loadErrors[err.code] || 'Could not load the ticket. Please try again.')
@@ -83,14 +99,32 @@ export default function PicnicTicket() {
           </div>
         )}
 
-        {ticket && <TicketView ticket={ticket} code={code} />}
+        {ticket && <TicketView ticket={ticket} code={code} onPaid={load} />}
       </div>
     </section>
   )
 }
 
-function TicketView({ ticket, code }) {
+function TicketView({ ticket, code, onPaid }) {
   const [copied, setCopied] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState('')
+  const feeMatch = /\d[\d,]*/.exec(ticket.picnic?.contribution || '')
+  const fee = feeMatch ? `₹${feeMatch[0]}` : 'the fee'
+
+  async function pay() {
+    setPaying(true)
+    setPayError('')
+    try {
+      const { paid, payment } = await payForBooking(code)
+      if (paid || (payment && (await payAndConfirm(payment)))) onPaid()
+      else setPayError('Payment not completed. You can try again.')
+    } catch {
+      setPayError('Could not open the payment. Check your internet connection and try again.')
+    } finally {
+      setPaying(false)
+    }
+  }
   const url = ticketUrl(code)
   const picnic = { ...(ticket.picnic || {}), date: ticket.picnicDate }
   const paid = ticket.status === 'Paid'
@@ -124,10 +158,33 @@ function TicketView({ ticket, code }) {
           <p className="flex items-center gap-2 text-lg font-bold text-earth-600">
             <CircleAlert className="shrink-0" /> Booking received — fee not paid yet
           </p>
-          <p className="mt-2 text-forest-900/80">
-            Pay the fee{picnic.contribution ? ` (${picnic.contribution})` : ''} to any of the contacts below. When the
-            organisers mark it paid, this page shows your ticket number and QR code. Keep this link.
-          </p>
+          {ticket.payOnline ? (
+            <>
+              <p className="mt-2 text-forest-900/80">
+                Pay {fee} online to confirm your seat. Your ticket number and QR code appear here as soon as the payment
+                goes through. If money was already taken, press Refresh in a minute.
+              </p>
+              {payError && (
+                <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
+                  {payError}
+                </p>
+              )}
+              <button
+                onClick={pay}
+                disabled={paying}
+                className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 hover:bg-sun-300 disabled:opacity-60"
+              >
+                {paying ? <LoaderCircle size={18} className="animate-spin" /> : <IndianRupee size={18} />}
+                {paying ? 'Waiting for payment…' : `Pay ${fee} now`}
+              </button>
+              <p className="mt-4 text-sm font-semibold text-forest-900">Questions? Call:</p>
+            </>
+          ) : (
+            <p className="mt-2 text-forest-900/80">
+              Pay the fee{picnic.contribution ? ` (${picnic.contribution})` : ''} to any of the contacts below. When the
+              organisers mark it paid, this page shows your ticket number and QR code. Keep this link.
+            </p>
+          )}
           <Contacts contacts={picnic.contacts} />
         </div>
       )}

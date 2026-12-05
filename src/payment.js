@@ -30,7 +30,15 @@ export async function openCheckout({ sessionId, mode }) {
   return Cashfree({ mode }).checkout({ paymentSessionId: sessionId, redirectTarget: '_modal' })
 }
 
-// Resolves to { paid, expired, name, district, sessionId, mode }; sessionId is set while the order can still be paid
+// Opens the payment window, then asks the server (which asks Cashfree) whether it was paid. Resolves to true/false.
+export async function payAndConfirm(payment) {
+  await openCheckout(payment)
+  const result = await checkPayment(payment.orderId)
+  return Boolean(result.paid)
+}
+
+// Membership orders resolve to { paid, expired, name, district, sessionId, mode }, picnic orders to
+// { paid, expired, code, sessionId, mode }; sessionId is set while the order can still be paid
 export async function checkPayment(orderId) {
   const body = new URLSearchParams({ action: 'checkPayment', orderId })
   const res = await fetch(formsEndpoint, { method: 'POST', body })
