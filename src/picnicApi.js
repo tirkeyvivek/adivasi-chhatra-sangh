@@ -42,9 +42,10 @@ async function post(action, fields) {
   return data
 }
 
-// Sends a booking request; returns the code of the new ticket link
-export async function bookPicnic({ name, department, phone, website }) {
-  const { code } = await post('picnicBook', { name, department, phone, website })
+// Sends a booking request (name, phone, email, university, department, course, session, address, website);
+// returns the code of the new ticket link
+export async function bookPicnic(fields) {
+  const { code } = await post('picnicBook', fields)
   return code
 }
 

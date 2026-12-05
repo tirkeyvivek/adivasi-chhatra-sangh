@@ -7,6 +7,7 @@ import {
   ExternalLink,
   KeyRound,
   LoaderCircle,
+  Mail,
   MessageCircle,
   Phone,
   RefreshCw,
@@ -116,15 +117,21 @@ export default function AdminTickets({ onExpired }) {
         (!query ||
           b.name.toLowerCase().includes(query) ||
           b.department.toLowerCase().includes(query) ||
+          (b.university || '').toLowerCase().includes(query) ||
+          (b.email || '').toLowerCase().includes(query) ||
           (digits.length > 2 && b.phone.includes(digits)) ||
           String(b.ticketNo) === query)
     )
   }, [bookings, search, statusFilter])
 
   function exportCsv() {
-    const header = ['Booked at', 'Ticket no.', 'Name', 'Department / College', 'Mobile', 'Status', 'Fee paid', 'Paid at', 'Checked in at']
+    const header = [
+      'Booked at', 'Ticket no.', 'Name', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
+      'Address', 'Status', 'Fee paid', 'Paid at', 'Checked in at',
+    ]
     const lines = visible.map((b) => [
-      timeText(b.bookedAt), b.ticketNo, b.name, b.department, b.phone, b.status, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
+      timeText(b.bookedAt), b.ticketNo, b.name, b.phone, b.email, b.university, b.department, b.course, b.session,
+      b.address, b.status, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
     ])
     const csv = '﻿' + [header, ...lines].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -289,7 +296,17 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
             {booking.ticketNo !== '' && <span className="mr-2 font-mono text-earth-600">#{booking.ticketNo}</span>}
             {booking.name}
           </h3>
-          {booking.department && <p className="text-forest-800/80 [overflow-wrap:anywhere]">{booking.department}</p>}
+          {[booking.university, booking.department].some(Boolean) && (
+            <p className="text-forest-800/80 [overflow-wrap:anywhere]">
+              {[booking.department, booking.university].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {[booking.course, booking.session].some(Boolean) && (
+            <p className="text-sm font-semibold text-earth-600">
+              {[booking.course, booking.session && `Session ${booking.session}`].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {booking.address && <p className="text-sm text-forest-800/70 [overflow-wrap:anywhere]">{booking.address}</p>}
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             <a href={`tel:+${waPhone}`} className="inline-flex items-center gap-1.5 font-semibold text-forest-700 hover:underline">
               <Phone size={15} /> {booking.phone}
@@ -302,6 +319,14 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
             >
               <MessageCircle size={15} /> WhatsApp
             </a>
+            {booking.email && (
+              <a
+                href={`mailto:${booking.email}`}
+                className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-forest-700 [overflow-wrap:anywhere] hover:underline"
+              >
+                <Mail size={15} className="shrink-0" /> {booking.email}
+              </a>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">

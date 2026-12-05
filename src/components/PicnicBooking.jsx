@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { CheckCircle2, LoaderCircle, Send, Ticket } from 'lucide-react'
+import { picnicUniversities } from '../data/content'
 import { bookPicnic, saveBooking, savedBookings } from '../picnicApi'
 
 const errorText = {
@@ -11,7 +12,16 @@ const errorText = {
     'This mobile number already has a booking. Open the ticket link you got when you booked, or call one of the numbers below.',
   invalid_phone: 'Please enter a valid 10-digit mobile number.',
   name_required: 'Please enter your name.',
+  invalid_email: 'Please check your email address.',
+  university_required: 'Please choose your university.',
+  course_required: 'Please choose UG or PG.',
   busy: 'Too many bookings are coming in right now. Please try again in a few minutes.',
+}
+
+const OTHER = 'Other'
+const emptyForm = {
+  name: '', phone: '', email: '', university: '', otherUniversity: '', department: '',
+  course: '', session: '', address: '', website: '',
 }
 
 const inputClass =
@@ -22,7 +32,7 @@ export default function PicnicBooking({ picnic }) {
   const mine = savedBookings().filter((b) => b.date === picnic.date)
   const [showForm, setShowForm] = useState(mine.length === 0)
   const [booked, setBooked] = useState(null) // { code, name } just made
-  const [form, setForm] = useState({ name: '', department: '', phone: '', website: '' })
+  const [form, setForm] = useState(emptyForm)
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState('')
 
@@ -36,10 +46,16 @@ export default function PicnicBooking({ picnic }) {
     setStatus('sending')
     setError('')
     try {
-      const code = await bookPicnic(form)
+      const { otherUniversity, ...fields } = form
+      const university = form.university === OTHER ? otherUniversity.trim() : form.university
+      if (!university) {
+        setError(errorText.university_required)
+        return
+      }
+      const code = await bookPicnic({ ...fields, university })
       if (code) saveBooking({ code, date: picnic.date, name: form.name.trim() })
       setBooked({ code, name: form.name.trim() })
-      setForm({ name: '', department: '', phone: '', website: '' })
+      setForm(emptyForm)
       setShowForm(false)
     } catch (err) {
       setError(errorText[err.code] || 'Could not send your booking. Please try again.')
@@ -115,10 +131,6 @@ export default function PicnicBooking({ picnic }) {
               <input {...field('name')} required maxLength={100} autoComplete="name" className={inputClass} />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Department / College</span>
-              <input {...field('department')} maxLength={150} placeholder="e.g. History, Ranchi College" className={inputClass} />
-            </label>
-            <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-forest-900">
                 Mobile number <span className="text-red-700">*</span>
               </span>
@@ -134,6 +146,70 @@ export default function PicnicBooking({ picnic }) {
                 placeholder="10-digit mobile"
                 className={inputClass}
               />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Email</span>
+              <input {...field('email')} type="email" maxLength={150} autoComplete="email" className={inputClass} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+                University <span className="text-red-700">*</span>
+              </span>
+              <select {...field('university')} required className={inputClass}>
+                <option value="">Choose your university</option>
+                {picnicUniversities.map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+                <option value={OTHER}>Other university</option>
+              </select>
+            </label>
+            {form.university === OTHER && (
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+                  University name <span className="text-red-700">*</span>
+                </span>
+                <input {...field('otherUniversity')} required maxLength={150} className={inputClass} />
+              </label>
+            )}
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">College / Department</span>
+              <input {...field('department')} maxLength={150} placeholder="e.g. History, Ranchi College" className={inputClass} />
+            </label>
+            <fieldset className="block">
+              <legend className="mb-1.5 block text-sm font-semibold text-forest-900">
+                Course <span className="text-red-700">*</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {['UG', 'PG'].map((c) => (
+                  <label
+                    key={c}
+                    className={`flex min-h-12 cursor-pointer items-center justify-center rounded-xl border font-bold transition ${
+                      form.course === c
+                        ? 'border-forest-700 bg-forest-700 text-white'
+                        : 'border-forest-200 bg-white text-forest-800 hover:border-forest-400'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="course"
+                      value={c}
+                      checked={form.course === c}
+                      onChange={field('course').onChange}
+                      required
+                      className="sr-only"
+                    />
+                    {c}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Session</span>
+              <input {...field('session')} maxLength={20} placeholder="e.g. 2024-27" className={inputClass} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Address</span>
+              <textarea {...field('address')} maxLength={300} rows={2} autoComplete="street-address" className={`${inputClass} resize-y`} />
             </label>
             {/* Hidden from people; bots fill it in */}
             <input {...field('website')} type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
@@ -154,7 +230,7 @@ export default function PicnicBooking({ picnic }) {
             {status === 'sending' ? 'Sending…' : 'Send booking request'}
           </button>
           <p className="mt-3 text-xs text-forest-800/70">
-            Your name and mobile number are seen only by the Sangh’s organisers, to confirm your seat.
+            Your details are seen only by the Sangh’s organisers, to confirm your seat.
           </p>
         </form>
       )}
