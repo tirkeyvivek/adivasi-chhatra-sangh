@@ -104,6 +104,7 @@ export const navLinks = [
   { to: '/about', label: 'About', labelHi: 'परिचय' },
   { to: '/campaigns', label: 'Campaigns', labelHi: 'अभियान' },
   { to: '/news', label: 'News', labelHi: 'समाचार' },
+  { to: '/picnic', label: 'Picnic', labelHi: 'पिकनिक' },
   { to: '/join', label: 'Join Us', labelHi: 'सदस्य बनें' },
   { to: '/contact', label: 'Contact', labelHi: 'संपर्क' },
 ]
@@ -249,6 +250,63 @@ export const news = [
     url: 'https://www.etvbharat.com/hi/state/tribal-students-union-protests-against-fee-hike-in-commerce-department-at-dspmu-jharkhand-news-jhs25112404112',
   },
 ]
+
+// Picnic page. The admin edits it at /admin → Picnic (saved by the Apps Script, see src/picnicApi.js).
+// This copy is shown until the admin saves the page the first time, or if the settings can't be loaded.
+// Empty fields and empty lists are left off the page.
+export const picnicDefaults = {
+  published: true,
+  titleHi: 'पिकनिक 2026',
+  title: 'Sangh Picnic',
+  subtitle:
+    'A day out together by the river — food, songs, dance and games with fellow students.',
+  date: '2026-12-20',
+  time: '',
+  venue: 'Baghmari River',
+  mapUrl: '',
+  contribution: '₹499 per person',
+  // Urgency message shown in red on the page; seatsLeft is a number, or '' to leave it out
+  seatsNote: 'सीटें सीमित हैं — जल्दी बुक करें!',
+  seatsLeft: '',
+  // Online booking requests (see /admin → Tickets). Off until the admin turns it on.
+  bookingOpen: false,
+  bookingNote: 'Send your details, then pay the fee to any of the contacts below. Your ticket is ready as soon as the fee is received.',
+  // First ticket number for online tickets, e.g. to carry on after the paper ticket book
+  ticketStart: '1',
+  // WhatsApp group invite link (https://chat.whatsapp.com/...), shown as a "Join the WhatsApp group" button
+  whatsappUrl: '',
+  about: '',
+  contacts: [
+    { name: 'Vivek Tirkey', phone: '+91 89692 66911' },
+    { name: 'Dinesh Oraon', phone: '+91 81145 67344' },
+    { name: 'Sima Murmu', phone: '+91 77658 27584' },
+    { name: 'Rishika Munda', phone: '+91 62015 60897' },
+    { name: 'Rohit Oraon', phone: '+91 91423 64094' },
+  ],
+  // Bundled banners have -sm.webp and -lg.webp copies in public/photos/picnic
+  banners: [
+    { src: '/photos/picnic/2026-12-a', w: 2400, h: 1002 },
+    { src: '/photos/picnic/2026-12-b', w: 1280, h: 640 },
+  ],
+  // Added by the admin; the section is hidden while empty
+  schedule: [],
+  activities: [
+    { title: 'Community Lunch', text: 'Cooking and eating together, the way our villages celebrate.' },
+    { title: 'Songs & Dance', text: 'Traditional songs, mandar beats and akhra dance.' },
+    { title: 'Games', text: 'Group games and friendly competitions for everyone.' },
+    { title: 'Meet Members', text: 'Get to know students from other colleges and districts.' },
+  ],
+  bring: [
+    'पिकनिक टिकट अनिवार्य है — बिना टिकट प्रवेश नहीं मिलेगा',
+    'कॉलेज आईडी या संघ का सदस्यता कार्ड',
+  ],
+  rules: [
+    'पिकनिक स्थल को साफ़ रखें',
+    'धूम्रपान और शराब पूरी तरह वर्जित है',
+    'समूह के साथ रहें और स्वयंसेवकों की बात मानें',
+    'जंगल, नदी और स्थानीय ग्रामीणों का सम्मान करें',
+  ],
+}
 
 export const leaders = [
   {

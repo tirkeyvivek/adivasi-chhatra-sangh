@@ -6,12 +6,17 @@ import Home from './pages/Home'
 import About from './pages/About'
 import Campaigns from './pages/Campaigns'
 import News from './pages/News'
+import Picnic from './pages/Picnic'
 import Join from './pages/Join'
 import Contact from './pages/Contact'
 import NotFound from './pages/NotFound'
 
 // Admin is loaded on demand so it adds nothing to the public pages' bundle
 const Admin = lazy(() => import('./pages/Admin'))
+// Ticket pages carry the QR code library, so they load only when opened
+const PicnicTicket = lazy(() => import('./pages/PicnicTicket'))
+const PicnicGate = lazy(() => import('./pages/PicnicTicket').then((m) => ({ default: m.PicnicGate })))
+const pageFallback = <p className="p-10 text-center text-forest-800">Loading…</p>
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -51,6 +56,9 @@ export default function App() {
           <Route path="/about" element={<About />} />
           <Route path="/campaigns" element={<Campaigns />} />
           <Route path="/news" element={<News />} />
+          <Route path="/picnic" element={<Picnic />} />
+          <Route path="/picnic/ticket/:code" element={<Suspense fallback={pageFallback}><PicnicTicket /></Suspense>} />
+          <Route path="/picnic/gate" element={<Suspense fallback={pageFallback}><PicnicGate /></Suspense>} />
           <Route path="/join" element={<Join />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="*" element={<NotFound />} />

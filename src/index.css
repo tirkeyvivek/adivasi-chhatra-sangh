@@ -23,6 +23,11 @@
   --color-earth-500: #b45309;
   --color-earth-600: #92400e;
   --color-clay: #f7f3e8;
+
+  /* The Sangh's printed picnic ticket: lemon paper, crimson print, blue pen */
+  --color-ticket-paper: #f6ec5e;
+  --color-ticket-ink: #c3143e;
+  --color-ticket-pen: #1d3f9e;
 }
 
 html {

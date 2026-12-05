@@ -11,16 +11,22 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Ticket,
+  TreePine,
   TriangleAlert,
 } from 'lucide-react'
 import { org } from '../data/content'
 import { Logo } from './ui'
 import AdminGallery from './AdminGallery'
+import AdminPicnic from './AdminPicnic'
+import AdminTickets from './AdminTickets'
 import { listSubmissions, updateStatus } from '../adminApi'
 
 const sections = [
   { key: 'submissions', label: 'Submissions', icon: Inbox },
   { key: 'gallery', label: 'Gallery', icon: Images },
+  { key: 'picnic', label: 'Picnic', icon: TreePine },
+  { key: 'tickets', label: 'Tickets', icon: Ticket },
 ]
 
 const ISSUE_SUBJECT = 'Report an issue at college / hostel'
@@ -231,13 +237,13 @@ export default function AdminDashboard({ onLogout, onExpired }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <nav aria-label="Admin sections" className="mb-6 flex gap-1 rounded-full bg-white p-1 ring-1 ring-forest-100 sm:w-fit">
+        <nav aria-label="Admin sections" className="mb-6 flex gap-1 overflow-x-auto rounded-full bg-white p-1 ring-1 ring-forest-100 sm:w-fit">
           {sections.map((s) => (
             <button
               key={s.key}
               aria-current={section === s.key ? 'page' : undefined}
               onClick={() => setSection(s.key)}
-              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold transition sm:flex-none ${
+              className={`inline-flex min-h-10 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold whitespace-nowrap transition sm:flex-none sm:gap-2 sm:px-5 ${
                 section === s.key ? 'bg-forest-700 text-white' : 'text-forest-800 hover:bg-forest-50'
               }`}
             >
@@ -247,6 +253,8 @@ export default function AdminDashboard({ onLogout, onExpired }) {
         </nav>
 
         {section === 'gallery' && <AdminGallery onExpired={onExpired} />}
+        {section === 'picnic' && <AdminPicnic onExpired={onExpired} />}
+        {section === 'tickets' && <AdminTickets onExpired={onExpired} />}
 
         <div hidden={section !== 'submissions'}>
           <div className="flex flex-wrap items-end justify-between gap-3">

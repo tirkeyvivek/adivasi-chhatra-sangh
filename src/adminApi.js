@@ -97,3 +97,45 @@ export function setGalleryPhotoVisible(id, visible) {
 export function deleteGalleryPhoto(id) {
   return call('galleryDelete', { token: getToken() || '', id })
 }
+
+// ---------- Picnic page ----------
+
+// { saved, picnic }: saved is false until the admin saves the page for the first time
+export async function getPicnic() {
+  const { saved, picnic } = await call('picnicGet', { token: getToken() || '' })
+  return { saved, picnic }
+}
+
+// { picnicDate, defaultFee, bookings }: booking requests for the current picnic, newest first
+export async function listBookings() {
+  const { picnicDate, defaultFee, bookings } = await call('picnicBookings', { token: getToken() || '' })
+  return { picnicDate, defaultFee, bookings }
+}
+
+// changes: { status: 'Paid' | 'Pending' | 'Cancelled', clearCheckIn: true }. Returns the updated booking.
+// The fee recorded for Paid is always the picnic's contribution amount.
+export async function updateBooking(code, { status = '', clearCheckIn = false } = {}) {
+  const fields = { token: getToken() || '', code, status }
+  if (clearCheckIn) fields.clearCheckIn = 'Yes'
+  const { booking } = await call('picnicBookingUpdate', fields)
+  return booking
+}
+
+// { key, expires }: the volunteers' gate key. renew cancels every key given out before.
+export async function createGateKey(renew = false) {
+  const fields = { token: getToken() || '' }
+  if (renew) fields.renew = 'Yes'
+  const { key, expires } = await call('picnicGateLink', fields)
+  return { key, expires }
+}
+
+// data.banners, in display order: { id } or { src, w, h } to keep a banner, { upload: n } for uploads[n].
+// uploads: [{ photo (base64 JPEG from compressPhoto), w, h }]. Returns the settings as saved.
+export async function savePicnic(data, uploads = []) {
+  const fields = { token: getToken() || '', data: JSON.stringify(data) }
+  uploads.forEach(({ photo, w, h }, n) => {
+    Object.assign(fields, { [`upload${n}`]: photo, [`uploadW${n}`]: String(w), [`uploadH${n}`]: String(h) })
+  })
+  const result = await call('picnicSave', fields)
+  return result.picnic
+}
