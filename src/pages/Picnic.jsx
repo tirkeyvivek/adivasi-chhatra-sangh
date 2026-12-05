@@ -7,6 +7,7 @@ import {
   Clock,
   ExternalLink,
   Flame,
+  LoaderCircle,
   IndianRupee,
   MapPin,
   MessageCircle,
@@ -22,13 +23,14 @@ import {
 import { Button, Hills, PageHeader, SectionHeading } from '../components/ui'
 import PaperTicket from '../components/PaperTicket'
 import PicnicBooking from '../components/PicnicBooking'
-import { bannerUrls, daysUntil, fetchPicnic, formatPicnicDate } from '../picnicApi'
+import { bannerUrls, cachedPicnic, daysUntil, fetchPicnic, formatPicnicDate } from '../picnicApi'
 
 // Activities have no icon of their own; these go round in order
 const activityIcons = [Utensils, Music, Trophy, Users, Sparkles]
 
 export default function Picnic() {
-  const [picnic, setPicnic] = useState(undefined) // undefined while loading, null when switched off
+  // undefined while loading, null when switched off. The copy saved on this device shows at once, then updates.
+  const [picnic, setPicnic] = useState(cachedPicnic)
   useEffect(() => {
     let active = true
     fetchPicnic().then((p) => active && setPicnic(p))
@@ -404,19 +406,43 @@ function ChecklistCard({ icon: Icon, title, items }) {
   )
 }
 
+// Shown only on a first visit, while the picnic is fetched: the same hero as the real page, with placeholders
 function Loading() {
+  const bar = 'animate-pulse rounded-full bg-white/15'
   return (
-    <>
-      <PageHeader titleHi="पिकनिक" title="Picnic" />
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16" aria-label="Loading picnic details">
-        <div className="aspect-[12/5] animate-pulse rounded-3xl bg-white ring-1 ring-forest-100" />
-        <div className="mt-8 grid gap-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-3xl bg-white ring-1 ring-forest-100" />
-          ))}
+    <section
+      aria-label="Loading picnic details"
+      aria-busy="true"
+      className="leaf-pattern relative overflow-hidden bg-gradient-to-b from-forest-950 via-forest-800 to-forest-600 text-white"
+    >
+      <div className="pointer-events-none absolute -top-10 right-[8%] h-[26rem] w-[26rem] rounded-full bg-sun-400/20 blur-3xl" />
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-10 pb-32 sm:px-6 sm:pt-14 sm:pb-40 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:pt-20 lg:pb-48">
+        <div className="flex flex-col items-center lg:items-start">
+          <div className={`${bar} h-8 w-36 bg-sun-400/40`} />
+          <p className="mt-5 font-display text-5xl leading-tight text-sun-300/90 min-[400px]:text-6xl sm:text-7xl lg:text-8xl">
+            पिकनिक
+          </p>
+          <div className={`${bar} mt-4 h-8 w-56`} />
+          <div className={`${bar} mt-5 h-4 w-full max-w-md`} />
+          <div className={`${bar} mt-3 h-4 w-3/4 max-w-sm`} />
+          <div className={`${bar} mt-8 h-12 w-48 bg-sun-400/40`} />
         </div>
-      </section>
-    </>
+        <div className="mx-auto w-full max-w-xl lg:rotate-2">
+          <div className="flex aspect-[2/1] animate-pulse items-center justify-center rounded-md bg-ticket-paper/25 ring-2 ring-ticket-paper/30">
+            <LoaderCircle className="animate-spin text-ticket-paper/80" size={36} />
+          </div>
+        </div>
+      </div>
+      <svg
+        viewBox="0 0 1440 120"
+        preserveAspectRatio="none"
+        className="absolute inset-x-0 bottom-8 h-16 w-full text-forest-950/45 sm:bottom-14 sm:h-24 lg:bottom-16 lg:h-28"
+        aria-hidden="true"
+      >
+        <path fill="currentColor" d={treePath} />
+      </svg>
+      <Hills className="absolute inset-x-0 bottom-0 text-clay" />
+    </section>
   )
 }
 

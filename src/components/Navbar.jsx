@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Menu, X } from 'lucide-react'
 import { navLinks, org } from '../data/content'
+import { prefetchPicnic } from '../picnicApi'
 import { Button, Logo } from './ui'
 
 export default function Navbar() {
@@ -15,6 +16,8 @@ export default function Navbar() {
   // Lock page scroll and allow Escape to close while the mobile menu is open
   useEffect(() => {
     if (!open) return
+    // The Picnic page is a likely next tap, so its details start loading now
+    prefetchPicnic()
     const onKey = (e) => e.key === 'Escape' && setOpen(false)
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKey)
@@ -52,7 +55,12 @@ export default function Navbar() {
         <ul className="hidden items-center gap-1 lg:flex">
           {navLinks.map((link) => (
             <li key={link.to}>
-              <NavLink to={link.to} end={link.to === '/'} className={linkClass}>
+              <NavLink
+                to={link.to}
+                end={link.to === '/'}
+                className={linkClass}
+                {...(link.to === '/picnic' && { onMouseEnter: prefetchPicnic, onFocus: prefetchPicnic })}
+              >
                 {link.label}
               </NavLink>
             </li>

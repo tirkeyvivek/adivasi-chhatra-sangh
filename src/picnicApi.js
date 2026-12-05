@@ -6,16 +6,50 @@ import { driveImage } from './galleryApi'
 
 // The picnic to show, or null when the admin has switched the page off.
 // Falls back to picnicDefaults when nothing is saved yet or the server can't be reached.
-export async function fetchPicnic() {
+// The Apps Script takes a second or more to answer, so one request is shared by everything that asks within
+// a minute (e.g. hovering the menu link, then opening the page), and the answer is kept on the device.
+const PICNIC_CACHE_KEY = 'acs-picnic-cache'
+let request = null
+let requestedAt = 0
+
+export function fetchPicnic() {
+  if (request && Date.now() - requestedAt < 60 * 1000) return request
+  requestedAt = Date.now()
+  request = loadPicnic()
+  return request
+}
+
+async function loadPicnic() {
   if (!formsEndpoint) return picnicDefaults
   try {
     const res = await fetch(`${formsEndpoint}?action=picnic`)
     const data = await res.json()
-    if (!data.ok || !data.saved) return picnicDefaults
-    return data.picnic
+    if (!data.ok) return cachedPicnic() ?? picnicDefaults
+    const picnic = data.saved ? data.picnic : picnicDefaults
+    try {
+      localStorage.setItem(PICNIC_CACHE_KEY, JSON.stringify({ picnic }))
+    } catch {
+      // Storage full or blocked: the page just loads without the shortcut next time
+    }
+    return picnic
   } catch {
-    return picnicDefaults
+    return cachedPicnic() ?? picnicDefaults
   }
+}
+
+// What the server last said on this device (undefined if never), shown at once while it is asked again
+export function cachedPicnic() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PICNIC_CACHE_KEY) || 'null')
+    return saved && 'picnic' in saved ? saved.picnic : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Starts loading the picnic early, e.g. when the menu link is hovered or touched
+export function prefetchPicnic() {
+  fetchPicnic().catch(() => {})
 }
 
 // ---------- Bookings and tickets ----------
