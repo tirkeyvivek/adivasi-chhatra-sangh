@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, ImagePlus, Images, LoaderCircle, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { deleteGalleryPhoto, listGallery, setGalleryPhotoVisible, uploadGalleryPhoto } from '../adminApi'
 import { driveImage, formatEventDate } from '../galleryApi'
-import { compressPhoto } from '../submitForm'
+import { compressPhoto, imageSize } from '../submitForm'
 
 const errorText = {
   network: 'Could not reach the server. Check your internet connection and try again.',
@@ -17,16 +17,6 @@ const errorText = {
 
 const inputClass =
   'min-h-11 w-full min-w-0 rounded-xl border border-forest-200 bg-white px-3 py-2 text-base text-forest-950 outline-none transition focus:border-forest-500 focus:ring-4 focus:ring-forest-200'
-
-// Width and height of an image URL in pixels
-function imageSize(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight })
-    img.onerror = reject
-    img.src = url
-  })
-}
 
 // Admin section for the home page gallery: upload photos, hide/show them and delete them
 export default function AdminGallery({ onExpired }) {

@@ -26,7 +26,14 @@ const STATUS_HEADER = 'Status'
 const SESSION_HOURS = 8
 const MAX_FAILED_LOGINS = 5
 const LOCKOUT_SECONDS = 15 * 60
-const ADMIN_ACTIONS = ['login', 'list', 'update', 'galleryList', 'galleryUpload', 'galleryUpdate', 'galleryDelete']
+const ADMIN_ACTIONS = [
+  'login', 'list', 'update',
+  'galleryList', 'galleryUpload', 'galleryUpdate', 'galleryDelete',
+  'picnicGet', 'picnicSave',
+  'picnicBookings', 'picnicBookingUpdate', 'picnicGateLink',
+]
+// Picnic actions anyone can call: request a booking, and (with a volunteer key) check a ticket in at the gate
+const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicCheckIn', 'picnicGateVerify']
 
 // Photos attached to Contact messages (sent as photo1..photo3, base64 JPEG) go to a private Drive folder
 const UPLOAD_FOLDER_NAME = 'ACS Website Uploads'
@@ -36,6 +43,7 @@ const MAX_PHOTO_BYTES = 3 * 1024 * 1024
 function doPost(e) {
   const params = e.parameter
   if (ADMIN_ACTIONS.indexOf(params.action) >= 0) return reply(handleAdmin(params))
+  if (PICNIC_PUBLIC_ACTIONS.indexOf(params.action) >= 0) return reply(handlePicnicPublic(params))
 
   const form = getForm(params.form)
   if (!form) return reply({ ok: false, error: 'Unknown form' })
@@ -75,10 +83,13 @@ function doPost(e) {
   return reply({ ok: true })
 }
 
-// ?action=gallery serves the photos the admin uploaded for the home page gallery.
-// Opening the web app URL without it just confirms it is running.
+// ?action=gallery serves the photos the admin uploaded for the home page gallery,
+// ?action=picnic the picnic page. Opening the web app URL without either just confirms it is running.
 function doGet(e) {
-  if (e && e.parameter && e.parameter.action === 'gallery') return reply({ ok: true, photos: publicGallery() })
+  const action = e && e.parameter && e.parameter.action
+  if (action === 'gallery') return reply({ ok: true, photos: publicGallery() })
+  if (action === 'picnic') return reply(Object.assign({ ok: true }, publicPicnic()))
+  if (action === 'picnicTicket') return reply(handlePicnicPublic({ action, code: e.parameter.code }))
   return reply({ ok: true, service: 'Adivasi Chhatra Sangh website forms' })
 }
 
@@ -93,6 +104,14 @@ function handleAdmin(params) {
     if (params.action === 'galleryUpload') return uploadGalleryPhoto(params)
     if (params.action === 'galleryUpdate') return updateGalleryPhoto(params)
     if (params.action === 'galleryDelete') return deleteGalleryPhoto(params)
+    if (params.action === 'picnicGet') {
+      const picnic = readPicnic()
+      return { ok: true, saved: picnic !== null, picnic }
+    }
+    if (params.action === 'picnicSave') return savePicnic(params)
+    if (params.action === 'picnicBookings') return listBookings()
+    if (params.action === 'picnicBookingUpdate') return updateBooking(params)
+    if (params.action === 'picnicGateLink') return gateLink(params.renew === 'Yes')
     return params.action === 'list' ? listSubmissions() : updateStatus(params)
   } catch (err) {
     console.error(err)
@@ -267,6 +286,7 @@ function savedFolder(propKey, name) {
 function authorize() {
   console.log(`Contact photo uploads go to: ${uploadFolder().getUrl()}`)
   console.log(`Gallery photos go to: ${galleryFolder().getUrl()}`)
+  console.log(`Picnic banners go to: ${picnicFolder().getUrl()}`)
 }
 
 // ---------- Gallery (photos the admin uploads for the home page) ----------
@@ -415,6 +435,494 @@ function changeGalleryRow(id, change) {
   return { ok: true }
 }
 
+// ---------- Picnic page ----------
+
+// The whole page is one JSON object in cell A2 of the Picnic tab, edited from /admin.
+// Banner files are in a Drive folder that anyone with the link can view, like the gallery.
+const PICNIC_TAB = 'Picnic'
+const PICNIC_FOLDER_NAME = 'ACS Website Picnic'
+const MAX_BANNER_BYTES = 5 * 1024 * 1024
+const PICNIC_CACHE_KEY = 'picnic_public'
+const PICNIC_CACHE_SECONDS = 10 * 60
+const PICNIC_MAX_ITEMS = 20
+const PICNIC_MAX_BANNERS = 4
+// Banners that ship with the website (public/photos/...) may be kept without uploading them again
+const STATIC_BANNER = /^\/photos\/[\w\/-]+$/
+
+function picnicFolder() {
+  return savedFolder('PICNIC_FOLDER_ID', PICNIC_FOLDER_NAME)
+}
+
+function picnicCell(create) {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet()
+  let sheet = spreadsheet.getSheetByName(PICNIC_TAB)
+  if (!sheet) {
+    if (!create) return null
+    sheet = spreadsheet.insertSheet(PICNIC_TAB)
+    sheet.getRange('A1').setValue('Picnic page settings. Edit them from the website admin page, not here.').setFontWeight('bold')
+    sheet.getRange('A2').setNumberFormat('@')
+  }
+  return sheet.getRange('A2')
+}
+
+// The saved settings, or null if the admin has never saved them
+function readPicnic() {
+  const cell = picnicCell(false)
+  const text = cell ? String(cell.getValue()) : ''
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch (err) {
+    console.error(err)
+    return null
+  }
+}
+
+// saved: false tells the website to use its built-in copy; picnic is null while the page is switched off
+function publicPicnic() {
+  const cache = CacheService.getScriptCache()
+  const cached = cache.get(PICNIC_CACHE_KEY)
+  if (cached) return JSON.parse(cached)
+  const picnic = readPicnic()
+  const result = { saved: picnic !== null, picnic: picnic && picnic.published ? picnic : null }
+  try {
+    cache.put(PICNIC_CACHE_KEY, JSON.stringify(result), PICNIC_CACHE_SECONDS)
+  } catch (err) {
+    // Over the 100 KB cache limit: still served, just not cached
+  }
+  return result
+}
+
+// params.data: the settings as JSON. Its banners list, in display order, holds for each banner either
+// { id } to keep an uploaded banner, { src, w, h } to keep one bundled with the website, or { upload: n }
+// for a new image sent as params.upload<n> (base64 JPEG) with uploadW<n>/uploadH<n>.
+// Uploaded banners left out of the list are moved to the Drive trash.
+function savePicnic(params) {
+  let input
+  try {
+    input = JSON.parse(String(params.data || ''))
+  } catch (err) {
+    return { ok: false, error: 'invalid_data' }
+  }
+  if (!input || typeof input !== 'object') return { ok: false, error: 'invalid_data' }
+  const picnic = cleanPicnic(input)
+  if (picnic.date && !/^\d{4}-\d{2}-\d{2}$/.test(picnic.date)) return { ok: false, error: 'invalid_date' }
+  const entries = (Array.isArray(input.banners) ? input.banners : []).slice(0, PICNIC_MAX_BANNERS)
+  const size = (value) => Math.min(Math.max(Math.round(Number(value)) || 0, 1), 10000)
+
+  // New banners are uploaded before anything is saved; if one fails, the others are trashed and nothing changes
+  const uploaded = {}
+  for (const entry of entries) {
+    const slot = entry && String(entry.upload)
+    if (!/^\d$/.test(slot || '') || uploaded[slot] || !params[`upload${slot}`]) continue
+    const result = uploadBanner(params[`upload${slot}`])
+    if (!result.ok) {
+      Object.keys(uploaded).forEach((key) => trashFile(uploaded[key].id))
+      return result
+    }
+    uploaded[slot] = { id: result.id, w: size(params[`uploadW${slot}`]), h: size(params[`uploadH${slot}`]) }
+  }
+
+  let oldIds = []
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const saved = readPicnic()
+    const savedBanners = (saved && saved.banners) || []
+    const used = {}
+    picnic.banners = entries
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return null
+        if (entry.upload !== undefined) return uploaded[String(entry.upload)] || null
+        // Only banners this script stored can be kept by id, never a file id sent by the browser
+        if (entry.id) return savedBanners.find((b) => b.id && b.id === String(entry.id)) || null
+        if (STATIC_BANNER.test(String(entry.src || ''))) return { src: String(entry.src), w: size(entry.w), h: size(entry.h) }
+        return null
+      })
+      .filter((banner) => {
+        const key = banner && (banner.id || banner.src)
+        if (!key || used[key]) return false
+        used[key] = true
+        return true
+      })
+    oldIds = savedBanners.filter((b) => b.id && !used[b.id]).map((b) => b.id)
+    // A postponed picnic keeps its bookings. A date change after the old date has passed is a new picnic,
+    // so the old bookings stay with the old date.
+    if (saved && saved.date && picnic.date && saved.date !== picnic.date && saved.date >= todayText()) {
+      moveBookings(saved.date, picnic.date)
+    }
+    picnicCell(true).setValue(JSON.stringify(picnic))
+    SpreadsheetApp.flush()
+  } catch (err) {
+    Object.keys(uploaded).forEach((key) => trashFile(uploaded[key].id))
+    throw err
+  } finally {
+    lock.releaseLock()
+  }
+
+  oldIds.forEach(trashFile)
+  CacheService.getScriptCache().remove(PICNIC_CACHE_KEY)
+  return { ok: true, picnic }
+}
+
+// Saves one banner to the link-shared picnic folder: { ok, id } or { ok: false, error }
+function uploadBanner(data) {
+  let bytes
+  try {
+    bytes = Utilities.base64Decode(String(data).replace(/^data:image\/jpeg;base64,/, ''))
+  } catch (err) {
+    return { ok: false, error: 'invalid_photo' }
+  }
+  // Apps Script bytes are signed, so mask before checking the JPEG start marker FF D8
+  const isJpeg = bytes.length > 2 && (bytes[0] & 0xff) === 0xff && (bytes[1] & 0xff) === 0xd8
+  if (!isJpeg || bytes.length > MAX_BANNER_BYTES) return { ok: false, error: 'invalid_photo' }
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm.ss')
+  const file = picnicFolder().createFile(Utilities.newBlob(bytes, 'image/jpeg', `${stamp} picnic banner.jpg`))
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
+  } catch (err) {
+    // The account doesn't allow link sharing, so the website couldn't show the banner
+    console.error(err)
+    file.setTrashed(true)
+    return { ok: false, error: 'sharing_blocked' }
+  }
+  return { ok: true, id: file.getId() }
+}
+
+function trashFile(id) {
+  try {
+    DriveApp.getFileById(id).setTrashed(true)
+  } catch (err) {
+    console.error(err) // Already gone from Drive
+  }
+}
+
+// Keeps only the known fields, as trimmed text of limited length; the banners are set by savePicnic
+function cleanPicnic(input) {
+  const text = (value, max) => String(value === null || value === undefined ? '' : value).trim().slice(0, max)
+  const list = (value, toItem) =>
+    (Array.isArray(value) ? value : [])
+      .slice(0, PICNIC_MAX_ITEMS)
+      .map((item) => toItem(item && typeof item === 'object' ? item : { text: item }))
+      .filter((item) => Object.keys(item).some((key) => item[key]))
+  const mapUrl = text(input.mapUrl, 500)
+  const whatsappUrl = text(input.whatsappUrl, 300)
+
+  return {
+    published: input.published === true,
+    titleHi: text(input.titleHi, 100),
+    title: text(input.title, 100),
+    subtitle: text(input.subtitle, 300),
+    date: text(input.date, 10),
+    time: text(input.time, 100),
+    venue: text(input.venue, 200),
+    mapUrl: /^https:\/\//.test(mapUrl) ? mapUrl : '',
+    contribution: text(input.contribution, 100),
+    seatsNote: text(input.seatsNote, 150),
+    bookingOpen: input.bookingOpen === true,
+    bookingNote: text(input.bookingNote, 500),
+    ticketStart: /^\d{1,6}$/.test(text(input.ticketStart, 6)) ? text(input.ticketStart, 6) : '1',
+    seatsLeft: /^\d{1,5}$/.test(text(input.seatsLeft, 5)) ? text(input.seatsLeft, 5) : '',
+    whatsappUrl: /^https:\/\/(chat\.whatsapp\.com|wa\.me)\//.test(whatsappUrl) ? whatsappUrl : '',
+    about: text(input.about, 2000),
+    contacts: list(input.contacts, (item) => ({
+      name: text(item.name, 100),
+      phone: text(item.phone, 20).replace(/[^\d+\s-]/g, ''),
+    })),
+    activities: list(input.activities, (item) => ({ title: text(item.title, 100), text: text(item.text, 300) })),
+    schedule: list(input.schedule, (item) => ({ time: text(item.time, 50), text: text(item.text, 300) })),
+    bring: list(input.bring, (item) => text(item.text, 200)).filter(Boolean),
+    rules: list(input.rules, (item) => text(item.text, 200)).filter(Boolean),
+    banners: [],
+  }
+}
+
+// ---------- Picnic bookings and tickets ----------
+
+// One row per booking request in the Picnic Bookings tab. The code is the secret in the ticket link;
+// the admin marks a booking Paid once the fee is collected, which gives it the next ticket number.
+const BOOKING_TAB = 'Picnic Bookings'
+const BOOKING_HEADERS = [
+  'Booked at', 'Code', 'Picnic date', 'Name', 'Department / College', 'Mobile',
+  'Status', 'Ticket no.', 'Fee paid', 'Paid at', 'Checked in at',
+]
+const BOOKING_STATUSES = ['Pending', 'Paid', 'Cancelled']
+const MAX_BOOKINGS = 3000
+const BOOKING_CODE = /^[0-9a-f]{32}$/
+// At most this many booking requests per 10 minutes from everyone together, and emails for the first few
+const BOOKING_RATE_KEY = 'picnic_book_rate'
+const BOOKING_RATE_SECONDS = 10 * 60
+const BOOKING_RATE_LIMIT = 150
+const BOOKING_EMAIL_LIMIT = 15
+
+function handlePicnicPublic(params) {
+  try {
+    if (params.action === 'picnicBook') return bookPicnic(params)
+    if (params.action === 'picnicTicket') return ticketView(params.code)
+    if (params.action === 'picnicGateVerify') return { ok: verifyGateKey(params.key) }
+    if (params.action === 'picnicCheckIn') return checkInTicket(params)
+    return { ok: false, error: 'unknown_action' }
+  } catch (err) {
+    console.error(err)
+    return { ok: false, error: 'server_error' }
+  }
+}
+
+function bookingSheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet()
+  let sheet = spreadsheet.getSheetByName(BOOKING_TAB)
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(BOOKING_TAB)
+    sheet.appendRow(BOOKING_HEADERS)
+    sheet.getRange(1, 1, 1, BOOKING_HEADERS.length).setFontWeight('bold')
+    sheet.setFrozenRows(1)
+  }
+  return sheet
+}
+
+// Every booking with its sheet row number
+function readBookings(sheet) {
+  if (sheet.getLastRow() < 2) return []
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, BOOKING_HEADERS.length).getValues()
+  const asDate = (v) => (v instanceof Date ? Utilities.formatDate(v, PICNIC_TZ, 'yyyy-MM-dd') : String(v))
+  const asNumber = (v) => (v === '' || !Number.isFinite(Number(v)) ? '' : Number(v))
+  const asText = (v) => (v instanceof Date ? Utilities.formatDate(v, PICNIC_TZ, 'd/M/yyyy') : String(v))
+  return data
+    .map((cells, i) => ({
+      row: i + 2,
+      bookedAt: cellText(cells[0]),
+      code: String(cells[1]),
+      picnicDate: asDate(cells[2]),
+      name: asText(cells[3]),
+      department: asText(cells[4]),
+      phone: String(cells[5]),
+      status: BOOKING_STATUSES.indexOf(String(cells[6])) >= 0 ? String(cells[6]) : 'Pending',
+      ticketNo: asNumber(cells[7]),
+      fee: asNumber(cells[8]),
+      paidAt: cellText(cells[9]),
+      checkedInAt: cellText(cells[10]),
+    }))
+    .filter((b) => BOOKING_CODE.test(b.code))
+}
+
+// Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
+const BOOKING_FORMATS = ['dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm']
+
+function appendBooking(sheet, values) {
+  const row = sheet.getLastRow() + 1
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 100)
+  const range = sheet.getRange(row, 1, 1, BOOKING_HEADERS.length)
+  range.setNumberFormats([BOOKING_FORMATS])
+  range.setValues([values])
+}
+
+function setBookingCells(sheet, row, values) {
+  Object.keys(values).forEach((header) => {
+    sheet.getRange(row, BOOKING_HEADERS.indexOf(header) + 1).setValue(values[header])
+  })
+}
+
+// Picnic dates are Indian dates, whatever time zone the script project is set to
+const PICNIC_TZ = 'Asia/Kolkata'
+
+function todayText() {
+  return Utilities.formatDate(new Date(), PICNIC_TZ, 'yyyy-MM-dd')
+}
+
+// Indian mobile number as 10 digits, or '' if it isn't one
+function mobileNumber(value) {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+  return /^[6-9]\d{9}$/.test(digits) ? digits : ''
+}
+
+// The fee as a number taken from the contribution text ("₹499 per person" → 499), or ''
+function defaultFee(picnic) {
+  const match = /\d[\d,]*/.exec((picnic && picnic.contribution) || '')
+  return match ? Number(match[0].replace(/,/g, '')) : ''
+}
+
+function bookPicnic(params) {
+  // Hidden "website" field is invisible to people; bots that fill it are dropped silently
+  if (params.website) return { ok: true, code: '' }
+  const picnic = readPicnic()
+  if (!picnic || !picnic.published || !picnic.bookingOpen || !picnic.date || picnic.date < todayText()) {
+    return { ok: false, error: 'bookings_closed' }
+  }
+  const name = clean(params.name).slice(0, 100)
+  const department = clean(params.department).slice(0, 150)
+  const phone = mobileNumber(params.phone)
+  if (!name) return { ok: false, error: 'name_required' }
+  if (!phone) return { ok: false, error: 'invalid_phone' }
+
+  // A flood of requests (e.g. a script) is turned away so it can't fill every seat or use up the email quota
+  const cache = CacheService.getScriptCache()
+  const recent = Number(cache.get(BOOKING_RATE_KEY) || 0)
+  if (recent >= BOOKING_RATE_LIMIT) return { ok: false, error: 'busy' }
+  cache.put(BOOKING_RATE_KEY, String(recent + 1), BOOKING_RATE_SECONDS)
+
+  const code = Utilities.getUuid().replace(/-/g, '')
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const sheet = bookingSheet()
+    const forPicnic = readBookings(sheet).filter((b) => b.picnicDate === picnic.date)
+    if (forPicnic.length >= MAX_BOOKINGS) return { ok: false, error: 'bookings_closed' }
+    // One booking per mobile number; the link is not handed out again, so a number can't be used to look someone up
+    if (forPicnic.some((b) => b.phone === phone && b.status !== 'Cancelled')) return { ok: false, error: 'already_booked' }
+    appendBooking(sheet, [new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', ''])
+    // Write now, before the lock is released, so a second request sees this booking
+    SpreadsheetApp.flush()
+  } finally {
+    lock.releaseLock()
+  }
+
+  // Emails stop when bookings come in very fast; they all show under Tickets anyway
+  if (NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
+    try {
+      MailApp.sendEmail(
+        NOTIFY_EMAIL,
+        `New picnic booking request: ${name}`,
+        `Name: ${name}\nDepartment / College: ${department}\nMobile: ${phone}\n\nMark it Paid in the website admin (Tickets) once the fee is received.`
+      )
+    } catch (err) {
+      console.error(err)
+    }
+  }
+  return { ok: true, code }
+}
+
+// What the ticket page shows. The mobile number is never sent back, only its last 4 digits.
+function ticketView(code) {
+  const key = String(code || '')
+  if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
+  const booking = readBookings(bookingSheet()).find((b) => b.code === key)
+  if (!booking) return { ok: false, error: 'not_found' }
+  const picnic = readPicnic()
+  const current = picnic && picnic.date === booking.picnicDate
+  return {
+    ok: true,
+    ticket: {
+      status: booking.status,
+      name: booking.name,
+      department: booking.department,
+      phoneEnd: booking.phone.slice(-4),
+      ticketNo: booking.status === 'Paid' ? booking.ticketNo : '',
+      fee: booking.status === 'Paid' ? booking.fee : '',
+      checkedInAt: booking.checkedInAt,
+      picnicDate: booking.picnicDate,
+      // Details of the picnic the ticket is for, while it is still the current one
+      picnic: current
+        ? {
+            titleHi: picnic.titleHi,
+            title: picnic.title,
+            venue: picnic.venue,
+            time: picnic.time,
+            contribution: picnic.contribution,
+            contacts: picnic.contacts || [],
+          }
+        : null,
+    },
+  }
+}
+
+// At the gate: a volunteer's phone (holding the gate key) marks a paid ticket as used, once
+function checkInTicket(params) {
+  if (!verifyGateKey(params.key)) return { ok: false, error: 'invalid_key' }
+  const key = String(params.code || '')
+  if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const sheet = bookingSheet()
+    const booking = readBookings(sheet).find((b) => b.code === key)
+    if (!booking) return { ok: false, error: 'not_found' }
+    const picnic = readPicnic()
+    if (!picnic || picnic.date !== booking.picnicDate) return { ok: false, error: 'other_picnic' }
+    if (booking.status !== 'Paid') return { ok: false, error: 'not_paid' }
+    if (booking.checkedInAt) return { ok: false, error: 'already_checked_in', checkedInAt: booking.checkedInAt }
+    const now = new Date()
+    setBookingCells(sheet, booking.row, { 'Checked in at': now })
+    // Write now, before the lock is released, so a second scan of the same ticket sees it
+    SpreadsheetApp.flush()
+    return { ok: true, checkedInAt: now.toISOString() }
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+function moveBookings(fromDate, toDate) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BOOKING_TAB)
+  if (!sheet) return
+  readBookings(sheet)
+    .filter((b) => b.picnicDate === fromDate)
+    .forEach((b) => setBookingCells(sheet, b.row, { 'Picnic date': toDate }))
+}
+
+// Admin: the bookings for the current picnic, newest first
+function listBookings() {
+  const picnic = readPicnic()
+  const date = picnic ? picnic.date : ''
+  const bookings = readBookings(bookingSheet())
+    .filter((b) => b.picnicDate === date)
+    .map((b) => {
+      const copy = Object.assign({}, b)
+      delete copy.row
+      return copy
+    })
+    .reverse()
+  return { ok: true, picnicDate: date, defaultFee: defaultFee(picnic), bookings }
+}
+
+// Admin: status Paid, Pending or Cancelled; clearCheckIn = 'Yes' lets a ticket in again
+function updateBooking(params) {
+  const key = String(params.code || '')
+  if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
+  if (params.status && BOOKING_STATUSES.indexOf(params.status) < 0) return { ok: false, error: 'invalid_value' }
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    const sheet = bookingSheet()
+    const all = readBookings(sheet)
+    const booking = all.find((b) => b.code === key)
+    if (!booking) return { ok: false, error: 'not_found' }
+    const changes = {}
+    if (params.status) changes['Status'] = params.status
+    if (params.status === 'Paid') {
+      const picnic = readPicnic()
+      if (booking.ticketNo === '') {
+        // Next number for this picnic, starting from the admin's start number (so it can follow the paper ticket book)
+        const start = Math.max(Number(picnic && picnic.ticketStart) || 1, 1)
+        const used = all
+          .filter((b) => b.picnicDate === booking.picnicDate && Number.isFinite(b.ticketNo))
+          .map((b) => b.ticketNo)
+        changes['Ticket no.'] = Math.max(start - 1, ...used) + 1
+      }
+      // Everyone pays the same fee: the amount in the picnic's contribution (e.g. ₹499)
+      changes['Fee paid'] = defaultFee(picnic)
+      if (!booking.paidAt) changes['Paid at'] = new Date()
+    }
+    if (params.clearCheckIn === 'Yes') changes['Checked in at'] = ''
+    setBookingCells(sheet, booking.row, changes)
+    SpreadsheetApp.flush()
+    const updated = readBookings(sheet).find((b) => b.code === key)
+    delete updated.row
+    return { ok: true, booking: updated }
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+// Admin: a key for gate volunteers, valid until the day after the picnic (at least 2 days from now).
+// renew: cancel every key given out before and make a new one.
+function gateLink(renew) {
+  const secret = gateSecret(renew)
+  const picnic = readPicnic()
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((picnic && picnic.date) || '')
+  const afterPicnic = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 2).getTime() : 0
+  const exp = Math.max(afterPicnic, Date.now() + 2 * 24 * 60 * 60 * 1000)
+  return { ok: true, key: makeToken(secret, exp, 'gate'), expires: new Date(exp).toISOString() }
+}
+
 // ---------- Helpers ----------
 
 function getForm(key) {
@@ -459,27 +967,49 @@ function hashPassword(password, salt) {
   return Utilities.base64Encode(digest)
 }
 
-// Token = base64url({exp}) + '.' + base64url(HMAC-SHA256 of that payload)
-function makeToken(secret) {
-  const payload = Utilities.base64EncodeWebSafe(
-    JSON.stringify({ exp: Date.now() + SESSION_HOURS * 60 * 60 * 1000 }),
-    Utilities.Charset.UTF_8
-  )
+// Token = base64url({exp, scope?}) + '.' + base64url(HMAC-SHA256 of that payload).
+// Admin tokens have no scope; a scoped token (e.g. the gate volunteers' key) only works for that scope.
+function makeToken(secret, exp, scope) {
+  const body = { exp: exp || Date.now() + SESSION_HOURS * 60 * 60 * 1000 }
+  if (scope) body.scope = scope
+  const payload = Utilities.base64EncodeWebSafe(JSON.stringify(body), Utilities.Charset.UTF_8)
   return `${payload}.${sign(payload, secret)}`
 }
 
-function verifyToken(token) {
-  const secret = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET')
-  if (!secret || typeof token !== 'string') return false
+// The token's payload if it is genuine and not expired, else null. secret defaults to the admin one.
+function readToken(token, secret) {
+  secret = secret || PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET')
+  if (!secret || typeof token !== 'string') return null
   const parts = token.split('.')
-  if (parts.length !== 2 || !safeEqual(sign(parts[0], secret), parts[1])) return false
+  if (parts.length !== 2 || !safeEqual(sign(parts[0], secret), parts[1])) return null
   try {
     const json = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString()
-    const exp = JSON.parse(json).exp
-    return typeof exp === 'number' && exp > Date.now()
+    const body = JSON.parse(json)
+    return body && typeof body.exp === 'number' && body.exp > Date.now() ? body : null
   } catch (err) {
-    return false
+    return null
   }
+}
+
+function verifyToken(token) {
+  const body = readToken(token)
+  return Boolean(body) && !body.scope
+}
+
+// Volunteer keys are signed with their own secret, so the admin can cancel them all without changing the password
+function gateSecret(renew) {
+  const props = PropertiesService.getScriptProperties()
+  let secret = props.getProperty('GATE_SECRET')
+  if (!secret || renew) {
+    secret = [Utilities.getUuid(), Utilities.getUuid(), Utilities.getUuid(), Utilities.getUuid()].join('')
+    props.setProperty('GATE_SECRET', secret)
+  }
+  return secret
+}
+
+function verifyGateKey(key) {
+  const body = readToken(key, gateSecret(false))
+  return Boolean(body) && body.scope === 'gate'
 }
 
 function sign(payload, secret) {
