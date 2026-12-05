@@ -12,7 +12,9 @@ const errorText = {
     'This mobile number already has a booking. Open the ticket link you got when you booked, or call one of the numbers below.',
   invalid_phone: 'Please enter a valid 10-digit mobile number.',
   name_required: 'Please enter your name.',
+  email_required: 'Please enter your email address.',
   invalid_email: 'Please check your email address.',
+  address_required: 'Please enter your address.',
   university_required: 'Please choose your university.',
   course_required: 'Please choose UG or PG.',
   busy: 'Too many bookings are coming in right now. Please try again in a few minutes.',
@@ -48,10 +50,6 @@ export default function PicnicBooking({ picnic }) {
     try {
       const { otherUniversity, ...fields } = form
       const university = form.university === OTHER ? otherUniversity.trim() : form.university
-      if (!university) {
-        setError(errorText.university_required)
-        return
-      }
       const code = await bookPicnic({ ...fields, university })
       if (code) saveBooking({ code, date: picnic.date, name: form.name.trim() })
       setBooked({ code, name: form.name.trim() })
@@ -148,14 +146,14 @@ export default function PicnicBooking({ picnic }) {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Email</span>
-              <input {...field('email')} type="email" maxLength={150} autoComplete="email" className={inputClass} />
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+                Email <span className="text-red-700">*</span>
+              </span>
+              <input {...field('email')} type="email" required maxLength={150} autoComplete="email" className={inputClass} />
             </label>
             <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                University <span className="text-red-700">*</span>
-              </span>
-              <select {...field('university')} required className={inputClass}>
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">University</span>
+              <select {...field('university')} className={inputClass}>
                 <option value="">Choose your university</option>
                 {picnicUniversities.map((u) => (
                   <option key={u}>{u}</option>
@@ -165,10 +163,8 @@ export default function PicnicBooking({ picnic }) {
             </label>
             {form.university === OTHER && (
               <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                  University name <span className="text-red-700">*</span>
-                </span>
-                <input {...field('otherUniversity')} required maxLength={150} className={inputClass} />
+                <span className="mb-1.5 block text-sm font-semibold text-forest-900">University name</span>
+                <input {...field('otherUniversity')} maxLength={150} className={inputClass} />
               </label>
             )}
             <label className="block sm:col-span-2">
@@ -176,9 +172,7 @@ export default function PicnicBooking({ picnic }) {
               <input {...field('department')} maxLength={150} placeholder="e.g. History, Ranchi College" className={inputClass} />
             </label>
             <fieldset className="block">
-              <legend className="mb-1.5 block text-sm font-semibold text-forest-900">
-                Course <span className="text-red-700">*</span>
-              </legend>
+              <legend className="mb-1.5 block text-sm font-semibold text-forest-900">Course</legend>
               <div className="grid grid-cols-2 gap-2">
                 {['UG', 'PG'].map((c) => (
                   <label
@@ -195,7 +189,6 @@ export default function PicnicBooking({ picnic }) {
                       value={c}
                       checked={form.course === c}
                       onChange={field('course').onChange}
-                      required
                       className="sr-only"
                     />
                     {c}
@@ -208,8 +201,10 @@ export default function PicnicBooking({ picnic }) {
               <input {...field('session')} maxLength={20} placeholder="e.g. 2024-27" className={inputClass} />
             </label>
             <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Address</span>
-              <textarea {...field('address')} maxLength={300} rows={2} autoComplete="street-address" className={`${inputClass} resize-y`} />
+              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+                Address <span className="text-red-700">*</span>
+              </span>
+              <textarea {...field('address')} required maxLength={300} rows={2} autoComplete="street-address" className={`${inputClass} resize-y`} />
             </label>
             {/* Hidden from people; bots fill it in */}
             <input {...field('website')} type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />

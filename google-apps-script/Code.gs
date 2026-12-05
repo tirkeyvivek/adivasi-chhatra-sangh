@@ -772,9 +772,10 @@ function bookPicnic(params) {
   const course = ['UG', 'PG'].indexOf(params.course) >= 0 ? params.course : ''
   const session = clean(params.session).slice(0, 20)
   const email = clean(params.email).slice(0, 150)
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
-  if (!university) return { ok: false, error: 'university_required' }
-  if (!course) return { ok: false, error: 'course_required' }
+  // Email and address are required; university, college, course and session are optional
+  if (!email) return { ok: false, error: 'email_required' }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
+  if (!address) return { ok: false, error: 'address_required' }
   const phone = mobileNumber(params.phone)
   if (!name) return { ok: false, error: 'name_required' }
   if (!phone) return { ok: false, error: 'invalid_phone' }
