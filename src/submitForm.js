@@ -17,14 +17,24 @@ export async function submitForm(form, formElement, extra = {}) {
 
 const PHOTO_MAX_SIDE = 1600
 
-// Shrinks a picked image to a JPEG data URL (longest side 1600px) so phone photos upload quickly.
+// Width and height of an image URL in pixels
+export function imageSize(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight })
+    img.onerror = reject
+    img.src = url
+  })
+}
+
+// Shrinks a picked image to a JPEG data URL (longest side 1600px by default) so phone photos upload quickly.
 // Rejects if the browser can't read the file (e.g. HEIC on some desktop browsers).
-export function compressPhoto(file) {
+export function compressPhoto(file, { maxSide = PHOTO_MAX_SIDE, quality = 0.8 } = {}) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = () => {
-      const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
       const canvas = document.createElement('canvas')
       canvas.width = Math.round(img.naturalWidth * scale)
       canvas.height = Math.round(img.naturalHeight * scale)
@@ -34,7 +44,7 @@ export function compressPhoto(file) {
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       URL.revokeObjectURL(url)
-      resolve(canvas.toDataURL('image/jpeg', 0.8))
+      resolve(canvas.toDataURL('image/jpeg', quality))
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
