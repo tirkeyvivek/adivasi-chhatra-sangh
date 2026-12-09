@@ -127,11 +127,11 @@ export default function AdminTickets({ onExpired }) {
   function exportCsv() {
     const header = [
       'Booked at', 'Ticket no.', 'Name', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
-      'Address', 'Status', 'Fee paid', 'Paid at', 'Payment Ref', 'Checked in at',
+      'Address', 'Status', 'Fee paid', 'Paid at', 'Checked in at',
     ]
     const lines = visible.map((b) => [
       timeText(b.bookedAt), b.ticketNo, b.name, b.phone, b.email, b.university, b.department, b.course, b.session,
-      b.address, b.status, b.fee, timeText(b.paidAt), b.paymentRef, timeText(b.checkedInAt),
+      b.address, b.status, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
     ])
     const csv = '﻿' + [header, ...lines].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -340,7 +340,6 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
       {booking.status === 'Paid' && (
         <p className="mt-2 text-sm text-forest-800/80">
           ₹{booking.fee || 0} received {timeText(booking.paidAt)}
-          {booking.paymentRef && <span className="block text-xs text-forest-800/70">{booking.paymentRef}</span>}
           {booking.checkedInAt && (
             <span className="ml-2 inline-flex items-center gap-1 font-bold text-forest-700">
               <BadgeCheck size={15} /> Arrived {timeText(booking.checkedInAt)}
@@ -358,9 +357,6 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {booking.status === 'Pending' && (
           <>
-            {booking.orderId && (
-              <span className="text-sm font-semibold text-earth-600">Started paying online, not finished yet ·</span>
-            )}
             <button
               onClick={() => onChange({ status: 'Paid' })}
               disabled={busy}

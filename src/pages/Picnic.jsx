@@ -181,18 +181,12 @@ function PicnicDetails({ picnic }) {
           {bookingOpen ? (
             <>
               <p className="mx-auto mt-3 max-w-2xl text-base text-forest-900/80 sm:text-lg">
-                {picnic.payOnline
-                  ? 'Book your seat and pay online — your ticket comes instantly.'
-                  : 'Book your seat online, then pay the fee to any of us below to get your ticket.'}
+                Book your seat online, then pay the fee to any of us below to get your ticket.
               </p>
               <div className="mt-6">
                 <PicnicBooking picnic={picnic} />
               </div>
-              {contacts.length > 0 && (
-                <p className="mt-8 font-bold text-forest-900">
-                  {picnic.payOnline ? 'Questions? Call us:' : 'Pay the fee or ask anything:'}
-                </p>
-              )}
+              {contacts.length > 0 && <p className="mt-8 font-bold text-forest-900">Pay the fee or ask anything:</p>}
             </>
           ) : (
             <p className="mx-auto mt-3 max-w-2xl text-base text-forest-900/80 sm:text-lg">

@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { CheckCircle2, CircleAlert, IndianRupee, LoaderCircle, Send, Ticket } from 'lucide-react'
+import { Link } from 'react-router'
+import { CheckCircle2, LoaderCircle, Send, Ticket } from 'lucide-react'
 import { picnicUniversities } from '../data/content'
-import { payAndConfirm } from '../payment'
-import { bookPicnic, payForBooking, saveBooking, savedBookings } from '../picnicApi'
+import { bookPicnic, saveBooking, savedBookings } from '../picnicApi'
 
 const errorText = {
   network: 'Could not reach the server. Check your internet connection and try again.',
@@ -19,15 +18,7 @@ const errorText = {
   university_required: 'Please choose your university.',
   course_required: 'Please choose UG or PG.',
   busy: 'Too many bookings are coming in right now. Please try again in a few minutes.',
-  payment_unavailable: 'Online payment is not working right now. Please try again in a few minutes.',
 }
-
-// '₹499 per person' → '₹499'
-const feeLabel = (contribution) => {
-  const match = /\d[\d,]*/.exec(contribution || '')
-  return match ? `₹${match[0]}` : ''
-}
-
 
 const OTHER = 'Other'
 const emptyForm = {
@@ -42,12 +33,9 @@ const inputClass =
 export default function PicnicBooking({ picnic }) {
   const mine = savedBookings().filter((b) => b.date === picnic.date)
   const [showForm, setShowForm] = useState(mine.length === 0)
-  const navigate = useNavigate()
-  const [booked, setBooked] = useState(null) // { code, name, unpaid } just made
+  const [booked, setBooked] = useState(null) // { code, name } just made
   const [form, setForm] = useState(emptyForm)
-  const [status, setStatus] = useState('idle') // idle | sending | paying
-  const fee = feeLabel(picnic.contribution)
-  const online = Boolean(picnic.payOnline)
+  const [status, setStatus] = useState('idle')
   const [error, setError] = useState('')
 
   const field = (key) => ({
@@ -62,23 +50,11 @@ export default function PicnicBooking({ picnic }) {
     try {
       const { otherUniversity, ...fields } = form
       const university = form.university === OTHER ? otherUniversity.trim() : form.university
-      const { code, payment } = await bookPicnic({ ...fields, university })
+      const code = await bookPicnic({ ...fields, university })
       if (code) saveBooking({ code, date: picnic.date, name: form.name.trim() })
+      setBooked({ code, name: form.name.trim() })
       setForm(emptyForm)
       setShowForm(false)
-      if (!payment) {
-        setBooked({ code, name: form.name.trim() })
-        return
-      }
-      setStatus('paying')
-      let paid = false
-      try {
-        paid = await payAndConfirm(payment)
-      } catch {
-        // Couldn't open or confirm the payment; the booking stays, and can be paid from here or its ticket page
-      }
-      if (paid) navigate(`/picnic/ticket/${code}`)
-      else setBooked({ code, name: form.name.trim(), unpaid: true })
     } catch (err) {
       setError(errorText[err.code] || 'Could not send your booking. Please try again.')
     } finally {
@@ -86,57 +62,9 @@ export default function PicnicBooking({ picnic }) {
     }
   }
 
-  // Try the payment again for the booking just made
-  async function payAgain() {
-    setStatus('paying')
-    setError('')
-    try {
-      const { paid, payment } = await payForBooking(booked.code)
-      if (paid || (payment && (await payAndConfirm(payment)))) navigate(`/picnic/ticket/${booked.code}`)
-    } catch (err) {
-      setError(errorText[err.code] || 'Could not open the payment. Please try again.')
-    } finally {
-      setStatus('idle')
-    }
-  }
-
   return (
     <div className="mx-auto max-w-2xl text-left">
-      {booked?.unpaid && (
-        <div role="status" className="rounded-2xl bg-white p-5 ring-2 ring-sun-400 sm:p-6">
-          <p className="flex items-center gap-2 text-lg font-bold text-earth-600">
-            <CircleAlert className="shrink-0" /> Payment not completed
-          </p>
-          <p className="mt-2 text-forest-900/80">
-            Your seat is not booked until the fee is paid. If money was taken from your account, wait a minute and
-            open your ticket: it updates by itself.
-          </p>
-          {error && (
-            <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
-              {error}
-            </p>
-          )}
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={payAgain}
-              disabled={status !== 'idle'}
-              className="inline-flex min-h-12 items-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 hover:bg-sun-300 disabled:opacity-60"
-            >
-              {status === 'paying' ? <LoaderCircle size={18} className="animate-spin" /> : <IndianRupee size={18} />}
-              {status === 'paying' ? 'Waiting for payment…' : `Pay ${fee} now`}
-            </button>
-            <Link
-              to={`/picnic/ticket/${booked.code}`}
-              className="inline-flex min-h-12 items-center gap-2 rounded-full px-6 py-3 font-bold text-forest-700 ring-1 ring-forest-200 hover:bg-forest-50"
-            >
-              <Ticket size={18} /> Open my booking
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {booked && !booked.unpaid && (
+      {booked && (
         <div role="status" className="rounded-2xl bg-white p-5 ring-2 ring-forest-500 sm:p-6">
           <p className="flex items-center gap-2 text-lg font-bold text-forest-800">
             <CheckCircle2 className="shrink-0 text-forest-600" /> Booking request received!
@@ -191,14 +119,7 @@ export default function PicnicBooking({ picnic }) {
           <h3 className="flex items-center gap-2 text-xl font-bold text-forest-900">
             <Ticket className="text-earth-500" /> Book your seat
           </h3>
-          {online ? (
-            <p className="mt-1 text-forest-900/75">
-              Fill in your details and pay {fee || 'the fee'} online (UPI, card or net banking). Your ticket with its QR
-              code is ready as soon as the payment goes through.
-            </p>
-          ) : (
-            picnic.bookingNote && <p className="mt-1 text-forest-900/75">{picnic.bookingNote}</p>
-          )}
+          {picnic.bookingNote && <p className="mt-1 text-forest-900/75">{picnic.bookingNote}</p>}
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
@@ -297,27 +218,14 @@ export default function PicnicBooking({ picnic }) {
 
           <button
             type="submit"
-            disabled={status !== 'idle'}
+            disabled={status === 'sending'}
             className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300 disabled:opacity-60 sm:w-auto"
           >
-            {status !== 'idle' ? (
-              <LoaderCircle size={18} className="animate-spin" />
-            ) : online ? (
-              <IndianRupee size={18} />
-            ) : (
-              <Send size={18} />
-            )}
-            {status === 'sending'
-              ? 'Sending…'
-              : status === 'paying'
-                ? 'Waiting for payment…'
-                : online
-                  ? `Pay ${fee} & book my seat`
-                  : 'Send booking request'}
+            {status === 'sending' ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
+            {status === 'sending' ? 'Sending…' : 'Send booking request'}
           </button>
           <p className="mt-3 text-xs text-forest-800/70">
             Your details are seen only by the Sangh’s organisers, to confirm your seat.
-            {online && ' Payments are handled securely by Cashfree.'}
           </p>
         </form>
       )}
