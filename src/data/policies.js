@@ -1,6 +1,6 @@
 import { org } from './content'
 
-const lastUpdated = '2 November 2026'
+const lastUpdated = '9 December 2026'
 const name = org.nameEn
 const phoneList = org.phones.map((p) => p.number).join(', ')
 
@@ -9,7 +9,7 @@ export const terms = {
   title: 'Terms & Conditions',
   titleHi: 'नियम और शर्तें',
   lastUpdated,
-  intro: `These terms apply to your use of this website and to applying for membership of ${name}, ${org.stateEn} (Registration No. ${org.regNo}). By using the website or applying for membership you agree to them.`,
+  intro: `These terms apply to your use of this website, to applying for membership of ${name}, ${org.stateEn} (Registration No. ${org.regNo}), and to booking events such as the Sangh picnic. By using the website, applying for membership or booking an event you agree to them.`,
   sections: [
     {
       heading: 'About this website',
@@ -30,6 +30,14 @@ export const terms = {
         'There is a one-time membership fee of ₹21 (Indian Rupees) per person, paid online after the Join form is submitted.',
         'Payments are processed by Cashfree Payments India Pvt. Ltd., an RBI-authorised payment aggregator. You can pay by UPI, debit/credit card or net banking.',
         'The fee is non-refundable once paid, except in the cases described in our Refund & Cancellation Policy.',
+      ],
+    },
+    {
+      heading: 'Picnic and event fees',
+      paragraphs: [
+        'Events such as the annual Sangh picnic have a fixed fee per person, shown on the event page before booking (₹499 per person for the 2026 picnic). The fee covers the cost of the event, such as travel and food.',
+        'A booking is confirmed once the fee has been received. You then get a ticket with a QR code, which must be shown at the entry on the day.',
+        'Refunds of event fees are described in our Refund & Cancellation Policy.',
       ],
     },
     {
@@ -72,6 +80,15 @@ export const privacy = {
       ],
     },
     {
+      heading: 'Picnic and event bookings',
+      paragraphs: ['When you book an event such as the picnic we collect:'],
+      bullets: [
+        'Name, mobile number and email address',
+        'University, department or college, course and session',
+        'Address',
+      ],
+    },
+    {
       heading: 'Contact form',
       paragraphs: [
         'The Contact form collects your name and contact details, a subject, your message, and optional photos if you choose to attach them.',
@@ -86,13 +103,13 @@ export const privacy = {
     {
       heading: 'How we use your information',
       paragraphs: [
-        'We use your information only to process your membership, to contact you, and to organise the activities of the Sangh.',
+        'We use your information only to process your membership and event bookings, to send your receipt or ticket, to contact you, and to organise the activities of the Sangh.',
       ],
     },
     {
       heading: 'Payments',
       paragraphs: [
-        'The membership fee is paid through Cashfree Payments India Pvt. Ltd., an RBI-authorised payment aggregator, using UPI, debit/credit cards or net banking.',
+        'The membership fee and event fees are paid through Cashfree Payments India Pvt. Ltd., an RBI-authorised payment aggregator, using UPI, debit/credit cards or net banking.',
         'The Sangh never sees or stores your card numbers, UPI PIN or bank login details.',
       ],
     },
@@ -132,7 +149,7 @@ export const refund = {
   title: 'Refund & Cancellation Policy',
   titleHi: 'रिफंड और रद्दीकरण नीति',
   lastUpdated,
-  intro: `This policy applies to the one-time ₹21 membership fee paid to ${name}, ${org.stateEn} through this website.`,
+  intro: `This policy applies to the one-time ₹21 membership fee and to event fees, such as the ₹499 picnic fee, paid to ${name}, ${org.stateEn} through this website.`,
   sections: [
     {
       heading: 'Membership fee',
@@ -147,6 +164,13 @@ export const refund = {
       ],
     },
     {
+      heading: 'Picnic and event fees',
+      paragraphs: [
+        'Event fees, such as the ₹499 picnic fee, are non-refundable if you cannot attend the event for any reason.',
+        'If the Sangh cancels or postpones the event, the full fee is refunded to everyone who paid.',
+      ],
+    },
+    {
       heading: 'Cancellation',
       paragraphs: ['A payment cannot be cancelled once it has been made.'],
     },
@@ -154,8 +178,8 @@ export const refund = {
       heading: 'Exceptions',
       paragraphs: ['We will refund money in these cases, after verification:'],
       bullets: [
-        'Money was debited from your account but the payment failed, or no membership application was recorded.',
-        'You were charged more than once for the same application (the extra amount is refunded).',
+        'Money was debited from your account but the payment failed, or no membership application or event booking was recorded.',
+        'You were charged more than once for the same application or booking (the extra amount is refunded).',
       ],
     },
     {
