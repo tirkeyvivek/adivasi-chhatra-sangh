@@ -60,6 +60,10 @@ const PAYMENT = { pending: 'Pending', paid: 'Paid', expired: 'Expired' }
 
 // An email goes here for every new submission. Set to '' to turn notifications off.
 const NOTIFY_EMAIL = 'adivasichhatrasanghjh@gmail.com'
+// Paid memberships, picnic booking requests and picnic tickets paid online are not copied to NOTIFY_EMAIL:
+// they show in the website admin, and a free Gmail account can only send about 100 emails a day, which are
+// kept for the receipts and tickets students need. Set to true to get those copies again.
+const NOTIFY_PAYMENTS = false
 
 // Shown at the top of the fee receipt emailed to members after they pay
 const RECEIPT_ORG = {
@@ -283,7 +287,7 @@ function settleOrder(orderId) {
     lock.releaseLock()
   }
   if (justPaid) {
-    notify(form, values)
+    if (NOTIFY_PAYMENTS) notify(form, values)
     // A failed receipt (no email given, quota reached) must not undo the payment; resend it from the Sheet menu
     try {
       sendReceipt(values, payment)
@@ -1266,7 +1270,7 @@ function bookPicnic(params) {
   if (order) return { ok: true, code, payment: { orderId: order.orderId, sessionId: order.sessionId, mode: order.mode } }
 
   // Emails stop when bookings come in very fast; they all show under Tickets anyway
-  if (NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
+  if (NOTIFY_PAYMENTS && NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
     try {
       MailApp.sendEmail(
         NOTIFY_EMAIL,
@@ -1531,12 +1535,12 @@ function settlePicnicOrder(orderId) {
   }
 }
 
-// Emails the organisers, and the student their ticket link. The link uses the SITE_URL script property
+// Emails the student their ticket link, and the organisers a copy if NOTIFY_PAYMENTS is on. The link uses the SITE_URL script property
 // (e.g. https://your-site.vercel.app); without it the student email is skipped. Failures never undo a payment.
 function emailTicket(booking) {
   const site = String(PropertiesService.getScriptProperties().getProperty('SITE_URL') || '').replace(/\/+$/, '')
   const link = /^https:\/\/[^\s/?#]+$/.test(site) ? `${site}/picnic/ticket/${booking.code}` : ''
-  if (NOTIFY_EMAIL) {
+  if (NOTIFY_PAYMENTS && NOTIFY_EMAIL) {
     try {
       MailApp.sendEmail(
         NOTIFY_EMAIL,
