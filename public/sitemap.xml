@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public pages of the site (routes in src/App.jsx). Add a page here when you add a route. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.acsjharkhand.in/</loc></url>
+  <url><loc>https://www.acsjharkhand.in/about</loc></url>
+  <url><loc>https://www.acsjharkhand.in/campaigns</loc></url>
+  <url><loc>https://www.acsjharkhand.in/news</loc></url>
+  <url><loc>https://www.acsjharkhand.in/picnic</loc></url>
+  <url><loc>https://www.acsjharkhand.in/join</loc></url>
+  <url><loc>https://www.acsjharkhand.in/contact</loc></url>
+  <url><loc>https://www.acsjharkhand.in/terms</loc></url>
+  <url><loc>https://www.acsjharkhand.in/privacy</loc></url>
+  <url><loc>https://www.acsjharkhand.in/refund-policy</loc></url>
+</urlset>
