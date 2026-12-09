@@ -10,6 +10,8 @@ import Picnic from './pages/Picnic'
 import Join from './pages/Join'
 import Contact from './pages/Contact'
 import NotFound from './pages/NotFound'
+import Policy from './pages/Policy'
+import { terms, privacy, refund } from './data/policies'
 
 // Admin is loaded on demand so it adds nothing to the public pages' bundle
 const Admin = lazy(() => import('./pages/Admin'))
@@ -61,6 +63,9 @@ export default function App() {
           <Route path="/picnic/gate" element={<Suspense fallback={pageFallback}><PicnicGate /></Suspense>} />
           <Route path="/join" element={<Join />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/terms" element={<Policy policy={terms} />} />
+          <Route path="/privacy" element={<Policy policy={privacy} />} />
+          <Route path="/refund-policy" element={<Policy policy={refund} />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
