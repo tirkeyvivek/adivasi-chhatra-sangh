@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+# Admin, personal tickets and the gate check-in page aren't for search results
+Disallow: /admin
+Disallow: /picnic/ticket/
+Disallow: /picnic/gate
+
+Sitemap: https://www.acsjharkhand.in/sitemap.xml
