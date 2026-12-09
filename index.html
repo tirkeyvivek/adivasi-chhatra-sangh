@@ -36,9 +36,10 @@
     <title>आदिवासी छात्र संघ, झारखण्ड | Adivasi Chhatra Sangh</title>
   </head>
   <body>
-    <div id="root">
-      <!-- Plain summary for crawlers that don't run JavaScript (many AI bots). React replaces it when the page loads.
-           Keep it in step with src/data/content.js. -->
+    <div id="root"></div>
+    <!-- Plain summary for crawlers that don't run JavaScript (many AI bots). Browsers with JavaScript never show
+         <noscript>, so visitors don't see it flash before the app loads. Keep it in step with src/data/content.js. -->
+    <noscript>
       <main style="max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; color: #14532d; line-height: 1.5">
         <h1>आदिवासी छात्र संघ, झारखण्ड — Adivasi Chhatra Sangh, Jharkhand</h1>
         <p>पढ़ेंगे, लिखेंगे और हक के लिए लड़ेंगे — We will read, we will write, and we will fight for our rights.</p>
@@ -61,7 +62,7 @@
           <a href="/picnic">Picnic</a> · <a href="/join">Join</a> · <a href="/contact">Contact</a>
         </nav>
       </main>
-    </div>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
