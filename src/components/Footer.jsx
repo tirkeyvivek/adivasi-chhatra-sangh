@@ -12,7 +12,7 @@ export default function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 sm:py-14 lg:grid-cols-3">
         <div>
           <div className="flex items-center gap-3">
-            <Logo className="h-16 w-16 ring-2 ring-sun-400" />
+            <Logo alt="Adivasi Chhatra Sangh logo" className="h-16 w-16 ring-2 ring-sun-400" />
             <div>
               <p className="font-display text-xl text-white">{org.nameHi}</p>
               <p className="text-sm text-forest-300">
