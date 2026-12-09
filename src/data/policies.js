@@ -1,6 +1,6 @@
 import { org } from './content'
 
-const lastUpdated = '2 November 2026'
+const lastUpdated = '10 December 2026'
 const name = org.nameEn
 const phoneList = org.phones.map((p) => p.number).join(', ')
 
@@ -9,7 +9,7 @@ export const terms = {
   title: 'Terms & Conditions',
   titleHi: 'नियम और शर्तें',
   lastUpdated,
-  intro: `These terms apply to your use of this website and to applying for membership of ${name}, ${org.stateEn} (Registration No. ${org.regNo}). By using the website or applying for membership you agree to them.`,
+  intro: `These terms apply to your use of this website, to applying for membership of ${name}, ${org.stateEn} (Registration No. ${org.regNo}), and to booking events such as the Sangh picnic. By using the website, applying for membership or booking an event you agree to them.`,
   sections: [
     {
       heading: 'About this website',
@@ -21,15 +21,15 @@ export const terms = {
       heading: 'Membership',
       paragraphs: [
         'Membership is open to tribal students studying in schools, colleges and universities. To apply, fill in the Join form at /join on this website.',
-        'Paying the membership fee does not by itself guarantee membership. The Sangh reviews every application, and its district unit contacts the applicant.',
+        'Submitting the form does not by itself guarantee membership. The Sangh reviews every application, and its district unit contacts the applicant.',
       ],
     },
     {
-      heading: 'Membership fee and payment',
+      heading: 'Picnic and event fees',
       paragraphs: [
-        'There is a one-time membership fee of ₹21 (Indian Rupees) per person, paid online after the Join form is submitted.',
-        'Payments are processed by Cashfree Payments India Pvt. Ltd., an RBI-authorised payment aggregator. You can pay by UPI, debit/credit card or net banking.',
-        'The fee is non-refundable once paid, except in the cases described in our Refund & Cancellation Policy.',
+        'Events such as the annual Sangh picnic have a fixed fee per person, shown on the event page before booking (₹499 per person for the 2026 picnic). The fee covers the cost of the event, such as travel and food.',
+        'The fee is paid directly to the Sangh, by UPI or in cash, as explained on the event page. A booking is confirmed once the Sangh has received the fee. You then get a ticket with a QR code, which must be shown at the entry on the day.',
+        'Refunds of event fees are described in our Refund & Cancellation Policy.',
       ],
     },
     {
@@ -72,6 +72,15 @@ export const privacy = {
       ],
     },
     {
+      heading: 'Picnic and event bookings',
+      paragraphs: ['When you book an event such as the picnic we collect:'],
+      bullets: [
+        'Name, mobile number and email address',
+        'University, department or college, course and session',
+        'Address',
+      ],
+    },
+    {
       heading: 'Contact form',
       paragraphs: [
         'The Contact form collects your name and contact details, a subject, your message, and optional photos if you choose to attach them.',
@@ -86,24 +95,20 @@ export const privacy = {
     {
       heading: 'How we use your information',
       paragraphs: [
-        'We use your information only to process your membership, to contact you, and to organise the activities of the Sangh.',
+        'We use your information only to process your membership and event bookings, to send your ticket, to contact you, and to organise the activities of the Sangh.',
       ],
     },
     {
       heading: 'Payments',
       paragraphs: [
-        'The membership fee is paid through Cashfree Payments India Pvt. Ltd., an RBI-authorised payment aggregator, using UPI, debit/credit cards or net banking.',
-        'The Sangh never sees or stores your card numbers, UPI PIN or bank login details.',
+        'Event fees are paid directly to the Sangh by UPI or in cash. The website does not take card or bank payments.',
+        'The Sangh records the payment reference (such as the UPI transaction number) to confirm your booking. It never asks for your UPI PIN, OTP or bank login details.',
       ],
     },
     {
       heading: 'Sharing of information',
       paragraphs: [
-        'We do not sell your information and we do not share it with anyone, except:',
-      ],
-      bullets: [
-        'with Cashfree, to process your payment (your name, mobile number and email address), and',
-        'where we are required to do so by law.',
+        'We do not sell your information and we do not share it with anyone, except where we are required to do so by law.',
       ],
     },
     {
@@ -132,18 +137,13 @@ export const refund = {
   title: 'Refund & Cancellation Policy',
   titleHi: 'रिफंड और रद्दीकरण नीति',
   lastUpdated,
-  intro: `This policy applies to the one-time ₹21 membership fee paid to ${name}, ${org.stateEn} through this website.`,
+  intro: `This policy applies to event fees, such as the ₹499 picnic fee, paid to ${name}, ${org.stateEn} for events booked through this website. Membership of the Sangh is free.`,
   sections: [
     {
-      heading: 'Membership fee',
+      heading: 'Picnic and event fees',
       paragraphs: [
-        'The membership fee is ₹21 (Indian Rupees) per person, paid once, online, after submitting the Join form. Payments are processed by Cashfree Payments India Pvt. Ltd. by UPI, debit/credit card or net banking.',
-      ],
-    },
-    {
-      heading: 'No refund once paid',
-      paragraphs: [
-        'The ₹21 fee is non-refundable once it has been paid successfully. This includes cases where the application is not approved, or where the member later leaves the Sangh.',
+        'Event fees, such as the ₹499 picnic fee, are non-refundable if you cannot attend the event for any reason.',
+        'If the Sangh cancels or postpones the event, the full fee is refunded to everyone who paid.',
       ],
     },
     {
@@ -154,14 +154,14 @@ export const refund = {
       heading: 'Exceptions',
       paragraphs: ['We will refund money in these cases, after verification:'],
       bullets: [
-        'Money was debited from your account but the payment failed, or no membership application was recorded.',
-        'You were charged more than once for the same application (the extra amount is refunded).',
+        'Money was debited from your account but no event booking was recorded.',
+        'You paid more than once for the same booking (the extra amount is refunded).',
       ],
     },
     {
       heading: 'How and when refunds are made',
       paragraphs: [
-        'Approved refunds are sent to the original payment method within 7–10 working days after verification.',
+        'Approved refunds are sent back by UPI or bank transfer within 7–10 working days after verification.',
       ],
     },
     {
