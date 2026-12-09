@@ -21,6 +21,9 @@ const FORMS = {
 
 // An email goes here for every new submission. Set to '' to turn notifications off.
 const NOTIFY_EMAIL = 'adivasichhatrasanghjh@gmail.com'
+// Picnic booking requests are not emailed to NOTIFY_EMAIL: they show under Tickets in the website admin,
+// and a free Gmail account can only send about 100 emails a day. Set to true to get an email for each one.
+const NOTIFY_PICNIC_BOOKINGS = false
 
 const STATUS_HEADER = 'Status'
 const SESSION_HOURS = 8
@@ -772,9 +775,10 @@ function bookPicnic(params) {
   const course = ['UG', 'PG'].indexOf(params.course) >= 0 ? params.course : ''
   const session = clean(params.session).slice(0, 20)
   const email = clean(params.email).slice(0, 150)
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
-  if (!university) return { ok: false, error: 'university_required' }
-  if (!course) return { ok: false, error: 'course_required' }
+  // Email and address are required; university, college, course and session are optional
+  if (!email) return { ok: false, error: 'email_required' }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
+  if (!address) return { ok: false, error: 'address_required' }
   const phone = mobileNumber(params.phone)
   if (!name) return { ok: false, error: 'name_required' }
   if (!phone) return { ok: false, error: 'invalid_phone' }
@@ -805,7 +809,7 @@ function bookPicnic(params) {
   }
 
   // Emails stop when bookings come in very fast; they all show under Tickets anyway
-  if (NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
+  if (NOTIFY_PICNIC_BOOKINGS && NOTIFY_EMAIL && recent < BOOKING_EMAIL_LIMIT) {
     try {
       MailApp.sendEmail(
         NOTIFY_EMAIL,
