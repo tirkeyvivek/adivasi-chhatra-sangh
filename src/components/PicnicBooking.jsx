@@ -1,8 +1,23 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { CheckCircle2, LoaderCircle, Send, Ticket, UserPlus } from 'lucide-react'
+import {
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  GraduationCap,
+  IndianRupee,
+  LoaderCircle,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  Send,
+  Ticket,
+  User,
+  UserPlus,
+} from 'lucide-react'
 import { picnicUniversities } from '../data/content'
-import { bookPicnic, saveBooking, savedBookings } from '../picnicApi'
+import { bookPicnic, saveBooking, savedBookings, shortDate } from '../picnicApi'
 import { BookingIdNote } from './BookingId'
 
 const errorText = {
@@ -45,6 +60,13 @@ export default function PicnicBooking({ picnic }) {
     value: form[key],
     onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
   })
+
+  // Date, place and fee shown as small tags at the top of the form
+  const chips = [
+    { icon: CalendarDays, text: shortDate(picnic.date) },
+    { icon: MapPin, text: picnic.venue },
+    { icon: IndianRupee, text: picnic.contribution },
+  ].filter((chip) => chip.text)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -122,126 +144,221 @@ export default function PicnicBooking({ picnic }) {
       )}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-forest-200 sm:p-6">
-          <h3 className="flex items-center gap-2 text-xl font-bold text-forest-900">
-            <Ticket className="text-earth-500" /> Book your seat
-          </h3>
-          {picnic.bookingNote && <p className="mt-1 text-forest-900/75">{picnic.bookingNote}</p>}
+        <form
+          onSubmit={handleSubmit}
+          className="mt-4 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-forest-200"
+        >
+          <div className="bg-forest-800 px-5 py-5 text-white sm:px-6">
+            <h3 className="flex items-center gap-2 text-xl font-bold">
+              <Ticket className="text-sun-300" /> Book your seat
+            </h3>
+            {chips.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {chips.map(({ icon: Icon, text }) => (
+                  <li
+                    key={text}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold ring-1 ring-white/15"
+                  >
+                    <Icon size={14} className="shrink-0 text-sun-300" /> {text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ol className="mt-4 flex items-center gap-2 text-sm font-bold" aria-label="Booking steps">
+              <li className="inline-flex items-center gap-1.5" aria-current="step">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sun-400 text-xs text-forest-950">
+                  1
+                </span>
+                Details
+              </li>
+              <li aria-hidden="true" className="h-px w-8 bg-white/30" />
+              <li className="inline-flex items-center gap-1.5 text-white/60">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-white/40 text-xs">
+                  2
+                </span>
+                Pay
+              </li>
+            </ol>
+            {picnic.bookingNote && <p className="mt-3 text-sm text-forest-100">{picnic.bookingNote}</p>}
+          </div>
 
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                Full name <span className="text-red-700">*</span>
-              </span>
-              <input {...field('name')} required maxLength={100} autoComplete="name" className={inputClass} />
-            </label>
-            {/* Gender and food side by side, also on phones */}
-            <div className="grid grid-cols-2 gap-4 sm:col-span-2">
+          <div className="space-y-6 px-5 py-6 sm:px-6">
+            <FormSection icon={User} title="About you">
+              <label className="col-span-2 block">
+                <FieldLabel required>Full name</FieldLabel>
+                <IconInput icon={User}>
+                  <input {...field('name')} required maxLength={100} autoComplete="name" className={iconInputClass} />
+                </IconInput>
+              </label>
               <SelectField label="Gender" options={['Male', 'Female', 'Other']} {...field('gender')} />
               <SelectField label="Food" options={['Veg', 'Non-veg']} {...field('food')} />
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                Mobile number <span className="text-red-700">*</span>
-              </span>
-              <input
-                {...field('phone')}
-                type="tel"
-                required
-                inputMode="numeric"
-                autoComplete="tel"
-                maxLength={14}
-                pattern="(\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}"
-                title="10-digit mobile number"
-                placeholder="10-digit mobile"
-                className={inputClass}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                Email <span className="text-red-700">*</span>
-              </span>
-              <input {...field('email')} type="email" required maxLength={150} autoComplete="email" className={inputClass} />
-            </label>
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">University</span>
-              <select {...field('university')} className={inputClass}>
-                <option value="">Choose your university</option>
-                {picnicUniversities.map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-                <option value={OTHER}>Other university</option>
-              </select>
-            </label>
-            {form.university === OTHER && (
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-semibold text-forest-900">University name</span>
-                <input {...field('otherUniversity')} maxLength={150} className={inputClass} />
+            </FormSection>
+
+            <FormSection icon={Phone} title="Contact">
+              <label className="col-span-2 block sm:col-span-1">
+                <FieldLabel required>Mobile number</FieldLabel>
+                <IconInput icon={Phone}>
+                  <input
+                    {...field('phone')}
+                    type="tel"
+                    required
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    maxLength={14}
+                    pattern="(\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}"
+                    title="10-digit mobile number"
+                    placeholder="10-digit mobile"
+                    className={iconInputClass}
+                  />
+                </IconInput>
               </label>
-            )}
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">College / Department</span>
-              <input {...field('department')} maxLength={150} placeholder="e.g. History, Ranchi College" className={inputClass} />
-            </label>
-            <fieldset className="block">
-              <legend className="mb-1.5 block text-sm font-semibold text-forest-900">Course</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {['UG', 'PG'].map((c) => (
-                  <label
-                    key={c}
-                    className={`flex min-h-12 cursor-pointer items-center justify-center rounded-xl border font-bold transition ${
-                      form.course === c
-                        ? 'border-forest-700 bg-forest-700 text-white'
-                        : 'border-forest-200 bg-white text-forest-800 hover:border-forest-400'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="course"
-                      value={c}
-                      checked={form.course === c}
-                      onChange={field('course').onChange}
-                      className="sr-only"
-                    />
-                    {c}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">Session</span>
-              <input {...field('session')} maxLength={20} placeholder="e.g. 2024-27" className={inputClass} />
-            </label>
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold text-forest-900">
-                Address <span className="text-red-700">*</span>
-              </span>
-              <textarea {...field('address')} required maxLength={300} rows={2} autoComplete="street-address" className={`${inputClass} resize-y`} />
-            </label>
+              <label className="col-span-2 block sm:col-span-1">
+                <FieldLabel required>Email</FieldLabel>
+                <IconInput icon={Mail}>
+                  <input {...field('email')} type="email" required maxLength={150} autoComplete="email" className={iconInputClass} />
+                </IconInput>
+              </label>
+              <label className="col-span-2 block">
+                <FieldLabel required>Address</FieldLabel>
+                <IconInput icon={MapPin} top>
+                  <textarea
+                    {...field('address')}
+                    required
+                    maxLength={300}
+                    rows={2}
+                    autoComplete="street-address"
+                    className={`${iconInputClass} resize-y`}
+                  />
+                </IconInput>
+              </label>
+            </FormSection>
+
+            <FormSection icon={GraduationCap} title="College">
+              <label className="col-span-2 block">
+                <FieldLabel>University</FieldLabel>
+                <select {...field('university')} className={inputClass}>
+                  <option value="">Choose your university</option>
+                  {picnicUniversities.map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                  <option value={OTHER}>Other university</option>
+                </select>
+              </label>
+              {form.university === OTHER && (
+                <label className="col-span-2 block">
+                  <FieldLabel>University name</FieldLabel>
+                  <input {...field('otherUniversity')} maxLength={150} className={inputClass} />
+                </label>
+              )}
+              <label className="col-span-2 block">
+                <FieldLabel>College / Department</FieldLabel>
+                <IconInput icon={Building2}>
+                  <input
+                    {...field('department')}
+                    maxLength={150}
+                    placeholder="e.g. History, Ranchi College"
+                    className={iconInputClass}
+                  />
+                </IconInput>
+              </label>
+              <fieldset className="block">
+                <legend className="mb-1.5 block text-sm font-semibold text-forest-900">Course</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {['UG', 'PG'].map((c) => (
+                    <label
+                      key={c}
+                      className={`flex min-h-12 cursor-pointer items-center justify-center rounded-xl border font-bold transition ${
+                        form.course === c
+                          ? 'border-forest-700 bg-forest-700 text-white'
+                          : 'border-forest-200 bg-white text-forest-800 hover:border-forest-400'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="course"
+                        value={c}
+                        checked={form.course === c}
+                        onChange={field('course').onChange}
+                        className="sr-only"
+                      />
+                      {c}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="block">
+                <FieldLabel>Session</FieldLabel>
+                <IconInput icon={CalendarDays}>
+                  <input {...field('session')} maxLength={20} placeholder="e.g. 2024-27" className={iconInputClass} />
+                </IconInput>
+              </label>
+            </FormSection>
+
             {/* Hidden from people; bots fill it in */}
             <input {...field('website')} type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
           </div>
 
-          {error && (
-            <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
-              {error}
+          <div className="border-t border-forest-100 bg-forest-50 px-5 py-5 sm:px-6">
+            {error && (
+              <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={status === 'sending'}
+              className="mx-auto flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300 disabled:opacity-60 sm:w-auto"
+            >
+              {status === 'sending' ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
+              {status === 'sending' ? 'Sending…' : 'Send booking request'}
+            </button>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-forest-800/70">
+              <Lock size={12} className="shrink-0" /> Your details are seen only by the Sangh’s organisers, to confirm
+              your seat.
             </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={status === 'sending'}
-            className="mx-auto mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300 disabled:opacity-60 sm:w-auto"
-          >
-            {status === 'sending' ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
-            {status === 'sending' ? 'Sending…' : 'Send booking request'}
-          </button>
-          <p className="mt-3 text-center text-xs text-forest-800/70">
-            Your details are seen only by the Sangh’s organisers, to confirm your seat.
-          </p>
+          </div>
         </form>
       )}
     </div>
+  )
+}
+
+const iconInputClass = `${inputClass} pl-11`
+
+function FieldLabel({ children, required = false }) {
+  return (
+    <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+      {children} {required && <span className="text-red-700">*</span>}
+    </span>
+  )
+}
+
+// An input with a small icon inside on the left (top: for a textarea, the icon stays by the first line)
+function IconInput({ icon: Icon, top = false, children }) {
+  return (
+    <span className="relative block">
+      <Icon
+        size={18}
+        aria-hidden="true"
+        className={`pointer-events-none absolute left-4 text-forest-400 ${top ? 'top-3.5' : 'top-1/2 -translate-y-1/2'}`}
+      />
+      {children}
+    </span>
+  )
+}
+
+// A titled group of fields: About you, Contact, College
+function FormSection({ icon: Icon, title, children }) {
+  return (
+    <fieldset>
+      <legend className="flex items-center gap-2 text-sm font-extrabold tracking-wide text-forest-700 uppercase">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-forest-100 text-forest-700">
+          <Icon size={15} />
+        </span>
+        {title}
+      </legend>
+      <div className="mt-3 grid grid-cols-2 gap-4">{children}</div>
+    </fieldset>
   )
 }
 
