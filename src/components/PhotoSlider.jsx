@@ -4,18 +4,23 @@ import { driveImage } from '../galleryApi'
 
 const INTERVAL = 5000
 
-// The large copy and srcset of a photo: uploaded ones ({ id }) are in Google Drive; bundled slides have
-// -640/-1200 files and bundled gallery photos (those with w) -sm/-lg files
+// The small and large copies and srcset of a photo: uploaded ones ({ id }) are in Google Drive; bundled slides
+// have -640/-1200 files and bundled gallery photos (those with w) -sm/-lg files
 function photoUrls(p) {
-  if (p.id) return { lg: driveImage(p.id, 1600), srcSet: `${driveImage(p.id, 640)} 640w, ${driveImage(p.id, 1600)} 1600w` }
+  if (p.id) {
+    const sm = driveImage(p.id, 640)
+    const lg = driveImage(p.id, 1600)
+    return { sm, lg, srcSet: `${sm} 640w, ${lg} 1600w` }
+  }
   return p.w
-    ? { lg: `${p.src}-lg.webp`, srcSet: `${p.src}-sm.webp 640w, ${p.src}-lg.webp ${p.w}w` }
-    : { lg: `${p.src}-1200.webp`, srcSet: `${p.src}-640.webp 640w, ${p.src}-1200.webp 1200w` }
+    ? { sm: `${p.src}-sm.webp`, lg: `${p.src}-lg.webp`, srcSet: `${p.src}-sm.webp 640w, ${p.src}-lg.webp ${p.w}w` }
+    : { sm: `${p.src}-640.webp`, lg: `${p.src}-1200.webp`, srcSet: `${p.src}-640.webp 640w, ${p.src}-1200.webp 1200w` }
 }
 
 // Cross-fading photo carousel: auto-advances, pauses on hover/focus, supports swipe and arrows.
 // aspect: the frame's shape as a Tailwind aspect class.
-export default function PhotoSlider({ photos, label, aspect = 'aspect-[4/3]' }) {
+// whole: show each photo uncropped, with a blurred copy of it filling the rest of the frame.
+export default function PhotoSlider({ photos, label, aspect = 'aspect-[4/3]', whole = false }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const touchX = useRef(null)
@@ -51,21 +56,36 @@ export default function PhotoSlider({ photos, label, aspect = 'aspect-[4/3]' }) 
     >
       <div className="absolute -inset-3 rotate-2 rounded-[2rem] bg-sun-400/25 sm:-inset-4" />
       <div className={`relative ${aspect} overflow-hidden rounded-3xl bg-forest-950 shadow-2xl ring-8 ring-white/15`}>
-        {photos.map((p, i) => (
-          <img
-            key={p.id || p.src}
-            src={photoUrls(p).lg}
-            srcSet={photoUrls(p).srcSet}
-            sizes="(min-width: 1024px) 36rem, 100vw"
-            alt={p.alt || `Photo ${i + 1}`}
-            aria-hidden={i !== index}
-            loading={i === 0 ? 'eager' : 'lazy'}
-            style={{ objectPosition: p.position }}
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${
-              i === index ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        ))}
+        {photos.map((p, i) => {
+          const urls = photoUrls(p)
+          const photo = (
+            <img
+              src={urls.lg}
+              srcSet={urls.srcSet}
+              sizes="(min-width: 1024px) 36rem, 100vw"
+              alt={p.alt || `Photo ${i + 1}`}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              style={{ objectPosition: p.position }}
+              className={`absolute inset-0 h-full w-full ${whole ? 'object-contain' : 'object-cover'}`}
+            />
+          )
+          return (
+            <div
+              key={p.id || p.src}
+              aria-hidden={i !== index}
+              className={`absolute inset-0 transition-opacity duration-1000 ${i === index ? 'opacity-100' : 'opacity-0'}`}
+            >
+              {/* Blurred backdrop (a background, not an image: it only fills the frame around the photo) */}
+              {whole && (
+                <div
+                  className="absolute inset-0 scale-110 bg-cover bg-center opacity-70 blur-xl"
+                  style={{ backgroundImage: `url("${urls.sm}")` }}
+                />
+              )}
+              {photo}
+            </div>
+          )
+        })}
         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-forest-950/70 to-transparent" />
 
         <button

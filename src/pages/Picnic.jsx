@@ -353,7 +353,7 @@ function PicnicHero({ picnic, days, bookingOpen }) {
           <PicnicPass picnic={picnic} />
           {/* Settings saved before photos existed have none: those show the built-in photos */}
           {(picnic.photos ?? picnicPhotos).length > 0 && (
-            <PhotoSlider photos={picnic.photos ?? picnicPhotos} label="Picnic photos" aspect="aspect-[2/1]" />
+            <PhotoSlider photos={picnic.photos ?? picnicPhotos} label="Picnic photos" aspect="aspect-[16/10]" whole />
           )}
         </div>
       </div>
