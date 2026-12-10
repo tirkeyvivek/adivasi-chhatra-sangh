@@ -73,6 +73,18 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Dropdowns: our own chevron, set in from the right edge, instead of the browser's arrow pressed against it.
+   Outside any layer, so it wins over padding utilities like px-4 on the right side only. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%231f5d2f' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1.25rem;
+}
+
 /* Safety net against stray horizontal scroll on phones (clip keeps sticky header working) */
 body {
   overflow-x: clip;

@@ -35,9 +35,9 @@ const ADMIN_ACTIONS = [
   'picnicGet', 'picnicSave',
   'picnicBookings', 'picnicBookingUpdate', 'picnicGateLink',
 ]
-// Picnic actions anyone can call: request a booking, send the UPI payment's UTR for it,
-// and (with a volunteer key) check a ticket in at the gate
-const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicPayment', 'picnicCheckIn', 'picnicGateVerify']
+// Picnic actions anyone can call: request a booking, send the UPI payment's UTR for it, find a ticket by its
+// Booking ID and mobile number, and (with a volunteer key) check a ticket in at the gate
+const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicPayment', 'picnicFind', 'picnicCheckIn', 'picnicGateVerify']
 
 // Photos attached to Contact messages (sent as photo1..photo3, base64 JPEG) go to a private Drive folder
 const UPLOAD_FOLDER_NAME = 'ACS Website Uploads'
@@ -657,11 +657,22 @@ const BOOKING_HEADERS = [
   'Email', 'University', 'Address', 'Course', 'Session',
   // The UPI transaction reference the student sent after paying, for the admin to match in the bank app
   'UTR', 'UTR sent at',
+  // Short ID the student can note down (ACS-7K3P9Q); with the mobile number it finds the ticket again
+  'Booking ID',
+  'Gender', 'Food',
 ]
+const GENDERS = ['Male', 'Female', 'Other']
+const FOODS = ['Veg', 'Non-veg']
 const BOOKING_STATUSES = ['Pending', 'Paid', 'Cancelled']
 const UPI_ID = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,64}$/
 // A UPI payment's UTR (also called UPI reference or transaction ID) is 12 digits
 const UTR = /^\d{12}$/
+// Booking IDs use letters and digits that can't be mixed up when read out or typed (no 0/O, 1/I/L)
+const BOOKING_ID_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const BOOKING_ID = /^ACS-[A-HJKMNP-Z2-9]{6}$/
+// At most this many ticket searches per 10 minutes from everyone together
+const FIND_RATE_KEY = 'picnic_find_rate'
+const FIND_RATE_LIMIT = 300
 const MAX_BOOKINGS = 3000
 const BOOKING_CODE = /^[0-9a-f]{32}$/
 // At most this many booking requests per 10 minutes from everyone together, and emails for the first few
@@ -675,6 +686,7 @@ function handlePicnicPublic(params) {
     if (params.action === 'picnicBook') return bookPicnic(params)
     if (params.action === 'picnicTicket') return ticketView(params.code)
     if (params.action === 'picnicPayment') return submitPayment(params)
+    if (params.action === 'picnicFind') return findTicket(params)
     if (params.action === 'picnicGateVerify') return { ok: verifyGateKey(params.key) }
     if (params.action === 'picnicCheckIn') return checkInTicket(params)
     return { ok: false, error: 'unknown_action' }
@@ -731,6 +743,9 @@ function readBookings(sheet) {
       session: asText(cells[15]),
       utr: String(cells[16]),
       utrAt: cellText(cells[17]),
+      bookingId: String(cells[18]),
+      gender: asText(cells[19]),
+      food: asText(cells[20]),
     }))
     .filter((b) => BOOKING_CODE.test(b.code))
 }
@@ -738,8 +753,46 @@ function readBookings(sheet) {
 // Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
 const BOOKING_FORMATS = [
   'dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm',
-  '@', '@', '@', '@', '@', '@', 'dd mmm yyyy, hh:mm',
+  '@', '@', '@', '@', '@', '@', 'dd mmm yyyy, hh:mm', '@', '@', '@',
 ]
+
+// A Booking ID no other booking has
+function newBookingId(bookings) {
+  const used = {}
+  bookings.forEach((b) => {
+    used[b.bookingId] = true
+  })
+  for (;;) {
+    let id = 'ACS-'
+    for (let i = 0; i < 6; i++) id += BOOKING_ID_CHARS.charAt(Math.floor(Math.random() * BOOKING_ID_CHARS.length))
+    if (!used[id]) return id
+  }
+}
+
+// Bookings made before Booking IDs existed get one. Call while holding the script lock.
+// Returns the bookings with their IDs.
+function fillBookingIds(sheet) {
+  const all = readBookings(sheet)
+  const missing = all.filter((b) => !BOOKING_ID.test(b.bookingId))
+  if (missing.length === 0) return all
+  const column = BOOKING_HEADERS.indexOf('Booking ID') + 1
+  missing.forEach((b) => {
+    b.bookingId = newBookingId(all)
+    sheet.getRange(b.row, column).setNumberFormat('@').setValue(b.bookingId)
+  })
+  SpreadsheetApp.flush()
+  return all
+}
+
+function withLock(work) {
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  try {
+    return work()
+  } finally {
+    lock.releaseLock()
+  }
+}
 
 function appendBooking(sheet, values) {
   const row = sheet.getLastRow() + 1
@@ -788,10 +841,16 @@ function bookPicnic(params) {
   const course = ['UG', 'PG'].indexOf(params.course) >= 0 ? params.course : ''
   const session = clean(params.session).slice(0, 20)
   const email = clean(params.email).slice(0, 150)
-  // Email and address are required; university, college, course and session are optional
+  const gender = GENDERS.indexOf(params.gender) >= 0 ? params.gender : ''
+  const food = FOODS.indexOf(params.food) >= 0 ? params.food : ''
+  // Email and address are required; university, college, course and session are optional.
+  // Gender and food are required by the booking form; a request without them (a page from before those fields)
+  // still books.
   if (!email) return { ok: false, error: 'email_required' }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'invalid_email' }
   if (!address) return { ok: false, error: 'address_required' }
+  if (params.gender && !gender) return { ok: false, error: 'gender_required' }
+  if (params.food && !food) return { ok: false, error: 'food_required' }
   const phone = mobileNumber(params.phone)
   if (!name) return { ok: false, error: 'name_required' }
   if (!phone) return { ok: false, error: 'invalid_phone' }
@@ -803,17 +862,21 @@ function bookPicnic(params) {
   cache.put(BOOKING_RATE_KEY, String(recent + 1), BOOKING_RATE_SECONDS)
 
   const code = Utilities.getUuid().replace(/-/g, '')
+  let bookingId
   const lock = LockService.getScriptLock()
   lock.waitLock(10000)
   try {
     const sheet = bookingSheet()
-    const forPicnic = readBookings(sheet).filter((b) => b.picnicDate === picnic.date)
+    const all = readBookings(sheet)
+    const forPicnic = all.filter((b) => b.picnicDate === picnic.date)
     if (forPicnic.length >= MAX_BOOKINGS) return { ok: false, error: 'bookings_closed' }
     // One booking per mobile number; the link is not handed out again, so a number can't be used to look someone up
+    // (finding a ticket needs its Booking ID as well)
     if (forPicnic.some((b) => b.phone === phone && b.status !== 'Cancelled')) return { ok: false, error: 'already_booked' }
+    bookingId = newBookingId(all)
     appendBooking(sheet, [
       new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', '',
-      email, university, address, course, session, '', '',
+      email, university, address, course, session, '', '', bookingId, gender, food,
     ])
     // Write now, before the lock is released, so a second request sees this booking
     SpreadsheetApp.flush()
@@ -829,32 +892,61 @@ function bookPicnic(params) {
         `New picnic booking request: ${name}`,
         [
           `Name: ${name}`,
+          `Gender: ${gender}`,
+          `Food: ${food}`,
           `Mobile: ${phone}`,
           `Email: ${email}`,
           `University: ${university}`,
           `Department / College: ${department}`,
           `Course: ${course}  Session: ${session}`,
           `Address: ${address}`,
+          `Booking ID: ${bookingId}`,
         ].join('\n') + `\n\nMark it Paid in the website admin (Tickets) once the fee is received.`
       )
     } catch (err) {
       console.error(err)
     }
   }
-  return { ok: true, code }
+  return { ok: true, code, bookingId }
+}
+
+// A student who lost the ticket link finds it again with the Booking ID and the mobile number used to book.
+// Both must match, so an ID seen on someone's screenshot is not enough. Returns the ticket link's code.
+function findTicket(params) {
+  const cache = CacheService.getScriptCache()
+  const recent = Number(cache.get(FIND_RATE_KEY) || 0)
+  if (recent >= FIND_RATE_LIMIT) return { ok: false, error: 'busy' }
+  cache.put(FIND_RATE_KEY, String(recent + 1), BOOKING_RATE_SECONDS)
+
+  // "acs 7k3p9q", "7K3P9Q" and "ACS-7K3P9Q" are all accepted
+  let id = String(params.bookingId || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (id.indexOf('ACS') === 0 && id.length === 9) id = id.slice(3)
+  id = `ACS-${id}`
+  const phone = mobileNumber(params.phone)
+  if (!BOOKING_ID.test(id) || !phone) return { ok: false, error: 'not_found' }
+  const sheet = bookingSheet()
+  const booking = readBookings(sheet).find((b) => b.bookingId === id)
+  if (!booking || booking.phone !== phone) return { ok: false, error: 'not_found' }
+  return { ok: true, code: booking.code }
 }
 
 // What the ticket page shows. The mobile number is never sent back, only its last 4 digits.
 function ticketView(code) {
   const key = String(code || '')
   if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
-  const booking = readBookings(bookingSheet()).find((b) => b.code === key)
+  const sheet = bookingSheet()
+  let booking = readBookings(sheet).find((b) => b.code === key)
   if (!booking) return { ok: false, error: 'not_found' }
+  // A booking made before Booking IDs existed gets one the first time its ticket is opened
+  if (!BOOKING_ID.test(booking.bookingId)) {
+    booking = withLock(() => fillBookingIds(sheet)).find((b) => b.code === key)
+  }
   const picnic = readPicnic()
   const current = picnic && picnic.date === booking.picnicDate
   return {
     ok: true,
     ticket: {
+      bookingId: booking.bookingId,
       status: booking.status,
       name: booking.name,
       department: booking.department,
@@ -967,7 +1059,9 @@ function moveBookings(fromDate, toDate) {
 function listBookings() {
   const picnic = readPicnic()
   const date = picnic ? picnic.date : ''
-  const bookings = readBookings(bookingSheet())
+  const sheet = bookingSheet()
+  // Bookings made before Booking IDs existed get one here
+  const bookings = withLock(() => fillBookingIds(sheet))
     .filter((b) => b.picnicDate === date)
     .map((b) => {
       const copy = Object.assign({}, b)

@@ -16,6 +16,7 @@ import {
 import PaperTicket from '../components/PaperTicket'
 import QrCode from '../components/QrCode'
 import UpiPayment from '../components/UpiPayment'
+import { BookingIdNote } from '../components/BookingId'
 import { checkInTicket, fetchTicket, gateKey, setGateKey, ticketUrl, verifyGateKey } from '../picnicApi'
 
 const loadErrors = {
@@ -120,6 +121,10 @@ function TicketView({ ticket, code, onChange }) {
     <>
       <PaperTicket picnic={picnic} holder={holder} stub={stub} stamp={stamp} />
 
+      {ticket.bookingId && ticket.status !== 'Cancelled' && (
+        <BookingIdNote bookingId={ticket.bookingId} className="mt-5 print:hidden" />
+      )}
+
       {ticket.status === 'Pending' && picnic.upiId && (
         <>
           <UpiPayment
@@ -131,9 +136,8 @@ function TicketView({ ticket, code, onChange }) {
           />
           {picnic.contacts?.length > 0 && (
             <div className="mt-3 rounded-2xl bg-white/95 p-5">
-              <p className="font-semibold text-forest-900">Problem paying? Call the organisers for help.</p>
-              <p className="text-sm text-forest-800/75">
-                Send the fee only to the UPI ID above ({picnic.upiName || picnic.upiId}).
+              <p className="font-semibold text-forest-900">
+                शुल्क सिर्फ़ ऊपर दी गई UPI ID पर भेजें। दिक्कत हो तो फ़ोन करें:
               </p>
               <Contacts contacts={picnic.contacts} />
             </div>

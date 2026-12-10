@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { CheckCircle2, LoaderCircle, Send, Ticket } from 'lucide-react'
+import { CheckCircle2, LoaderCircle, Send, Ticket, UserPlus } from 'lucide-react'
 import { picnicUniversities } from '../data/content'
 import { bookPicnic, saveBooking, savedBookings } from '../picnicApi'
+import { BookingIdNote } from './BookingId'
 
 const errorText = {
   network: 'Could not reach the server. Check your internet connection and try again.',
@@ -17,12 +18,14 @@ const errorText = {
   address_required: 'Please enter your address.',
   university_required: 'Please choose your university.',
   course_required: 'Please choose UG or PG.',
+  gender_required: 'Please choose your gender.',
+  food_required: 'Please choose veg or non-veg food.',
   busy: 'Too many bookings are coming in right now. Please try again in a few minutes.',
 }
 
 const OTHER = 'Other'
 const emptyForm = {
-  name: '', phone: '', email: '', university: '', otherUniversity: '', department: '',
+  name: '', gender: '', food: '', phone: '', email: '', university: '', otherUniversity: '', department: '',
   course: '', session: '', address: '', website: '',
 }
 
@@ -50,9 +53,9 @@ export default function PicnicBooking({ picnic }) {
     try {
       const { otherUniversity, ...fields } = form
       const university = form.university === OTHER ? otherUniversity.trim() : form.university
-      const code = await bookPicnic({ ...fields, university })
-      if (code) saveBooking({ code, date: picnic.date, name: form.name.trim() })
-      setBooked({ code, name: form.name.trim() })
+      const { code, bookingId } = await bookPicnic({ ...fields, university })
+      if (code) saveBooking({ code, date: picnic.date, name: form.name.trim(), bookingId })
+      setBooked({ code, bookingId, name: form.name.trim() })
       setForm(emptyForm)
       setShowForm(false)
     } catch (err) {
@@ -69,11 +72,8 @@ export default function PicnicBooking({ picnic }) {
           <p className="flex items-center gap-2 text-lg font-bold text-forest-800">
             <CheckCircle2 className="shrink-0 text-forest-600" /> Booking request received!
           </p>
-          <p className="mt-2 text-forest-900/80">
-            {picnic.contribution ? `Now pay the fee (${picnic.contribution}) ` : 'Now pay the fee '}
-            by UPI on your ticket page. Your ticket is ready as soon as the payment is checked. Keep the ticket link:
-            it opens your ticket with its QR code.
-          </p>
+          <p className="mt-2 text-forest-900/85">अब UPI से शुल्क जमा करें। जाँच के बाद आपका टिकट तैयार हो जाएगा।</p>
+          {booked.bookingId && <BookingIdNote bookingId={booked.bookingId} />}
           {booked.code && (
             <Link
               to={`/picnic/ticket/${booked.code}`}
@@ -95,7 +95,10 @@ export default function PicnicBooking({ picnic }) {
                   to={`/picnic/ticket/${b.code}`}
                   className="flex items-center justify-between gap-3 rounded-xl bg-forest-50 px-4 py-3 font-semibold text-forest-800 ring-1 ring-forest-200 hover:bg-forest-100"
                 >
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{b.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {b.name}
+                    {b.bookingId && <span className="ml-2 font-mono text-sm text-forest-700/80">{b.bookingId}</span>}
+                  </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold">
                     <Ticket size={16} /> Open ticket
                   </span>
@@ -108,8 +111,12 @@ export default function PicnicBooking({ picnic }) {
 
       {!showForm && (
         <p className="mt-4 text-center">
-          <button type="button" onClick={() => setShowForm(true)} className="font-bold text-forest-700 underline">
-            Book a seat for someone else
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300"
+          >
+            <UserPlus size={18} /> Book a seat for someone else
           </button>
         </p>
       )}
@@ -128,6 +135,11 @@ export default function PicnicBooking({ picnic }) {
               </span>
               <input {...field('name')} required maxLength={100} autoComplete="name" className={inputClass} />
             </label>
+            {/* Gender and food side by side, also on phones */}
+            <div className="grid grid-cols-2 gap-4 sm:col-span-2">
+              <SelectField label="Gender" options={['Male', 'Female', 'Other']} {...field('gender')} />
+              <SelectField label="Food" options={['Veg', 'Non-veg']} {...field('food')} />
+            </div>
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-forest-900">
                 Mobile number <span className="text-red-700">*</span>
@@ -219,16 +231,33 @@ export default function PicnicBooking({ picnic }) {
           <button
             type="submit"
             disabled={status === 'sending'}
-            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300 disabled:opacity-60 sm:w-auto"
+            className="mx-auto mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sun-400 px-6 py-3 font-bold text-forest-950 shadow-lg shadow-sun-500/20 hover:bg-sun-300 disabled:opacity-60 sm:w-auto"
           >
             {status === 'sending' ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
             {status === 'sending' ? 'Sending…' : 'Send booking request'}
           </button>
-          <p className="mt-3 text-xs text-forest-800/70">
+          <p className="mt-3 text-center text-xs text-forest-800/70">
             Your details are seen only by the Sangh’s organisers, to confirm your seat.
           </p>
         </form>
       )}
     </div>
+  )
+}
+
+// A required dropdown with a "Choose" placeholder
+function SelectField({ label, options, value, onChange }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1.5 block text-sm font-semibold text-forest-900">
+        {label} <span className="text-red-700">*</span>
+      </span>
+      <select value={value} onChange={onChange} required className={inputClass}>
+        <option value="">Choose</option>
+        {options.map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    </label>
   )
 }

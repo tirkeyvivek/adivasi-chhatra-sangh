@@ -126,17 +126,18 @@ export default function AdminTickets({ onExpired }) {
           (b.email || '').toLowerCase().includes(query) ||
           (digits.length > 2 && b.phone.includes(digits)) ||
           (digits.length > 3 && (b.utr || '').includes(digits)) ||
+          (query.length > 3 && (b.bookingId || '').toLowerCase().includes(query.replace(/^acs[\s-]*/, ''))) ||
           String(b.ticketNo) === query)
     )
   }, [bookings, search, statusFilter])
 
   function exportCsv() {
     const header = [
-      'Booked at', 'Ticket no.', 'Name', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
+      'Booked at', 'Booking ID', 'Ticket no.', 'Name', 'Gender', 'Food', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
       'Address', 'Status', 'UTR', 'Fee paid', 'Paid at', 'Checked in at',
     ]
     const lines = visible.map((b) => [
-      timeText(b.bookedAt), b.ticketNo, b.name, b.phone, b.email, b.university, b.department, b.course, b.session,
+      timeText(b.bookedAt), b.bookingId, b.ticketNo, b.name, b.gender, b.food, b.phone, b.email, b.university, b.department, b.course, b.session,
       b.address, statusLabels[shownStatus(b)], b.utr, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
     ])
     const csv = '﻿' + [header, ...lines].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
@@ -219,7 +220,7 @@ export default function AdminTickets({ onExpired }) {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, department, mobile, UTR or ticket no."
+                placeholder="Search name, mobile, Booking ID, UTR or ticket no."
                 className={`${inputClass} pl-10`}
               />
             </label>
@@ -284,7 +285,9 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
   const [copied, setCopied] = useState(false)
   const [utrCopied, setUtrCopied] = useState(false)
   const url = ticketUrl(booking.code)
-  const message = `जय जोहार ${booking.name}! आपका पिकनिक टिकट (क्रम सं0 ${booking.ticketNo}) तैयार है: ${url}\nगेट पर QR कोड दिखाएँ।`
+  const message =
+    `जय जोहार ${booking.name}! आपका पिकनिक टिकट (क्रम सं0 ${booking.ticketNo}) तैयार है: ${url}\nगेट पर QR कोड दिखाएँ।` +
+    (booking.bookingId ? `\nBooking ID: ${booking.bookingId}` : '')
   const waPhone = `91${booking.phone}`
 
   async function copy() {
@@ -308,7 +311,10 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
     <article className={`rounded-2xl bg-white p-4 ring-1 ring-forest-100 sm:p-5 ${busy ? 'opacity-70' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-forest-800/70">Booked {timeText(booking.bookedAt)}</p>
+          <p className="text-sm text-forest-800/70">
+            {booking.bookingId && <span className="mr-2 font-mono font-bold text-forest-800">{booking.bookingId}</span>}
+            Booked {timeText(booking.bookedAt)}
+          </p>
           <h3 className="text-lg font-bold text-forest-900 [overflow-wrap:anywhere]">
             {booking.ticketNo !== '' && <span className="mr-2 font-mono text-earth-600">#{booking.ticketNo}</span>}
             {booking.name}
@@ -318,9 +324,11 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
               {[booking.department, booking.university].filter(Boolean).join(' · ')}
             </p>
           )}
-          {[booking.course, booking.session].some(Boolean) && (
+          {[booking.gender, booking.food, booking.course, booking.session].some(Boolean) && (
             <p className="text-sm font-semibold text-earth-600">
-              {[booking.course, booking.session && `Session ${booking.session}`].filter(Boolean).join(' · ')}
+              {[booking.gender, booking.food, booking.course, booking.session && `Session ${booking.session}`]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           )}
           {booking.address && <p className="text-sm text-forest-800/70 [overflow-wrap:anywhere]">{booking.address}</p>}

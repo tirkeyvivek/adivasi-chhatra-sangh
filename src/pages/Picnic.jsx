@@ -23,6 +23,7 @@ import {
 import { Button, Hills, PageHeader, SectionHeading } from '../components/ui'
 import PaperTicket from '../components/PaperTicket'
 import PicnicBooking from '../components/PicnicBooking'
+import { FindTicket } from '../components/BookingId'
 import { bannerUrls, cachedPicnic, daysUntil, fetchPicnic, formatPicnicDate } from '../picnicApi'
 
 // Activities have no icon of their own; these go round in order
@@ -177,7 +178,6 @@ function PicnicDetails({ picnic }) {
 
         <div id="register" className="mt-10 rounded-3xl bg-forest-100 px-5 py-8 text-center sm:mt-14 sm:p-12">
           {days !== null && days >= 0 && <SeatsAlert picnic={picnic} className="mb-5" />}
-          <h2 className="font-display text-2xl text-forest-900 sm:text-3xl">चलो, साथ चलें</h2>
           {bookingOpen ? (
             <>
               <p className="mx-auto mt-3 max-w-2xl text-base text-forest-900/80 sm:text-lg">
@@ -186,6 +186,7 @@ function PicnicDetails({ picnic }) {
               <div className="mt-6">
                 <PicnicBooking picnic={picnic} />
               </div>
+              <FindTicket />
               {contacts.length > 0 && <p className="mt-8 font-bold text-forest-900">Questions? Call us:</p>}
             </>
           ) : (
@@ -194,6 +195,8 @@ function PicnicDetails({ picnic }) {
               {contacts.length > 0 ? 'Call any of us to book your ticket.' : 'Get in touch with the Sangh to book your ticket.'}
             </p>
           )}
+          {/* Students who already booked can still open their ticket after online booking closes */}
+          {!bookingOpen && <FindTicket />}
 
           {contacts.length > 0 && (
             <ul className="mx-auto mt-4 grid max-w-5xl gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3">

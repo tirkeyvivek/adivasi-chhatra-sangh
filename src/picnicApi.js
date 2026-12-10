@@ -76,10 +76,16 @@ async function post(action, fields) {
   return data
 }
 
-// Sends a booking request (name, phone, email, university, department, course, session, address, website);
-// returns the code of the new ticket link
+// Sends a booking request (name, gender, food, phone, email, university, department, course, session, address, website);
+// returns { code, bookingId }: the code of the new ticket link and the short Booking ID (ACS-7K3P9Q)
 export async function bookPicnic(fields) {
-  const { code } = await post('picnicBook', fields)
+  const { code, bookingId } = await post('picnicBook', fields)
+  return { code, bookingId }
+}
+
+// The ticket link's code for a Booking ID and the mobile number it was booked with; rejects with not_found
+export async function findTicket(bookingId, phone) {
+  const { code } = await post('picnicFind', { bookingId, phone })
   return code
 }
 
@@ -116,7 +122,7 @@ export function ticketUrl(code) {
   return `${window.location.origin}/picnic/ticket/${code}`
 }
 
-// Bookings made on this device, so the Picnic page can show "your booking" again: [{ code, date, name }]
+// Bookings made on this device, so the Picnic page can show "your booking" again: [{ code, date, name, bookingId }]
 const BOOKINGS_KEY = 'acs-picnic-bookings'
 
 export function savedBookings() {
