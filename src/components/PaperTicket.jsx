@@ -34,18 +34,26 @@ export default function PaperTicket({ picnic, holder = null, stub = null, stubOn
         )}
 
         <div className="@container min-w-0 flex-1 p-2 @md:p-2.5">
-          <div className="flex h-full flex-col rounded-[3px] border-2 border-ticket-ink px-3 pt-2 pb-3 @md:px-4">
-            <div className="flex justify-center gap-4 text-[10px] font-bold @md:text-[11px] @lg:justify-between">
-              <span className="hidden @lg:inline">!! छात्र एकता जिन्दाबाद !!</span>
-              <span>!! पढ़ेंगे और हक के लिए लड़ेंगे !!</span>
-              <span className="hidden @lg:inline">!! आदिवासी एकता जिन्दाबाद !!</span>
-            </div>
+          <div className="relative flex h-full flex-col rounded-[3px] border-2 border-ticket-ink px-3 pt-2 pb-3 @md:px-4">
+            {/* Logo pinned in the top-left corner. The logo file's ring is a little wider than tall and not centred
+                (a grey line above, a blue strip below): this places the ring to fill the circle with those cut off. */}
+            <span className="absolute top-2 left-2 h-14 w-14 overflow-hidden rounded-full mix-blend-multiply @md:top-3 @md:left-3 @md:h-[4.5rem] @md:w-[4.5rem]">
+              <img
+                src={org.logo}
+                alt="Adivasi Chhatra Sangh logo"
+                className="absolute max-w-none"
+                style={{ width: '98.8%', height: '105.1%', left: '1%', top: '-2.45%' }}
+              />
+            </span>
 
-            <div className="mt-1.5 flex items-center justify-center gap-2.5">
-              <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full mix-blend-multiply @md:h-14 @md:w-14">
-                <img src={org.logo} alt="" className="h-full w-full scale-[1.08] object-cover" />
-              </span>
-              <div className="min-w-0 text-center">
+            {/* Kept clear of the logo on both sides, so the name stays centred on the ticket */}
+            <div className="px-14 @md:px-20">
+              <div className="flex justify-center gap-4 text-[10px] font-bold @md:text-[11px] @lg:justify-between">
+                <span className="hidden @lg:inline">!! छात्र एकता जिन्दाबाद !!</span>
+                <span>!! पढ़ेंगे और हक के लिए लड़ेंगे !!</span>
+                <span className="hidden @lg:inline">!! आदिवासी एकता जिन्दाबाद !!</span>
+              </div>
+              <div className="mt-1.5 text-center">
                 <p className="text-[1.5rem] leading-none font-extrabold whitespace-nowrap @sm:text-[1.75rem] @md:text-[2rem] @lg:text-4xl">
                   {org.nameHi}
                 </p>

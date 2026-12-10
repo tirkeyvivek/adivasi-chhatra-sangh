@@ -24,6 +24,8 @@ import { Button, Hills, PageHeader, SectionHeading } from '../components/ui'
 import PaperTicket from '../components/PaperTicket'
 import PicnicBooking from '../components/PicnicBooking'
 import { FindTicket } from '../components/BookingId'
+import PhotoSlider from '../components/PhotoSlider'
+import { picnicPhotos } from '../data/content'
 import { bannerUrls, cachedPicnic, daysUntil, fetchPicnic, formatPicnicDate } from '../picnicApi'
 
 // Activities have no icon of their own; these go round in order
@@ -50,7 +52,8 @@ function PicnicDetails({ picnic }) {
   const contacts = picnic.contacts || []
   const days = daysUntil(picnic.date)
   const bookingOpen = Boolean(picnic.bookingOpen) && days !== null && days >= 0
-  const bannerAlt = [picnic.titleHi || picnic.title, formatPicnicDate(picnic.date), picnic.venue].filter(Boolean).join(' — ')
+  const bannerAlt =
+    [picnic.titleHi || picnic.title, formatPicnicDate(picnic.date), picnic.venue].filter(Boolean).join(' — ') || 'Picnic banner'
   const details = [
     { icon: CalendarDays, label: 'Date', value: formatPicnicDate(picnic.date) },
     { icon: Clock, label: 'Time', value: picnic.time },
@@ -296,7 +299,7 @@ function PicnicHero({ picnic, days, bookingOpen }) {
         <path d="M112 38 q5 -6 10 0 q5 -6 10 0" />
       </svg>
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-10 pb-32 sm:px-6 sm:pt-14 sm:pb-40 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:pt-20 lg:pb-48">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-8 pb-28 sm:px-6 sm:pt-10 sm:pb-36 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:pt-12 lg:pb-40">
         <div className="text-center lg:text-left">
           {days !== null && (
             <p
@@ -345,7 +348,14 @@ function PicnicHero({ picnic, days, bookingOpen }) {
           </div>
         </div>
 
-        <PicnicPass picnic={picnic} />
+        {/* Right column: the ticket, and under it photos from days out together */}
+        <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-7">
+          <PicnicPass picnic={picnic} />
+          {/* Settings saved before photos existed have none: those show the built-in photos */}
+          {(picnic.photos ?? picnicPhotos).length > 0 && (
+            <PhotoSlider photos={picnic.photos ?? picnicPhotos} label="Picnic photos" aspect="aspect-[2/1]" />
+          )}
+        </div>
       </div>
 
       <svg
@@ -413,7 +423,7 @@ function Loading() {
       className="leaf-pattern relative overflow-hidden bg-gradient-to-b from-forest-950 via-forest-800 to-forest-600 text-white"
     >
       <div className="pointer-events-none absolute -top-10 right-[8%] h-[26rem] w-[26rem] rounded-full bg-sun-400/20 blur-3xl" />
-      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-10 pb-32 sm:px-6 sm:pt-14 sm:pb-40 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:pt-20 lg:pb-48">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-8 pb-28 sm:px-6 sm:pt-10 sm:pb-36 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:pt-12 lg:pb-40">
         <div className="flex flex-col items-center lg:items-start">
           <div className={`${bar} h-8 w-36 bg-sun-400/40`} />
           <p className="mt-5 font-display text-5xl leading-tight text-sun-300/90 min-[400px]:text-6xl sm:text-7xl lg:text-8xl">

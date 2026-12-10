@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { driveImage } from '../galleryApi'
 
 const INTERVAL = 5000
 
-// Cross-fading photo carousel: auto-advances, pauses on hover/focus, supports swipe and arrows
-export default function PhotoSlider({ photos, label }) {
+// The large copy and srcset of a photo: uploaded ones ({ id }) are in Google Drive; bundled slides have
+// -640/-1200 files and bundled gallery photos (those with w) -sm/-lg files
+function photoUrls(p) {
+  if (p.id) return { lg: driveImage(p.id, 1600), srcSet: `${driveImage(p.id, 640)} 640w, ${driveImage(p.id, 1600)} 1600w` }
+  return p.w
+    ? { lg: `${p.src}-lg.webp`, srcSet: `${p.src}-sm.webp 640w, ${p.src}-lg.webp ${p.w}w` }
+    : { lg: `${p.src}-1200.webp`, srcSet: `${p.src}-640.webp 640w, ${p.src}-1200.webp 1200w` }
+}
+
+// Cross-fading photo carousel: auto-advances, pauses on hover/focus, supports swipe and arrows.
+// aspect: the frame's shape as a Tailwind aspect class.
+export default function PhotoSlider({ photos, label, aspect = 'aspect-[4/3]' }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const touchX = useRef(null)
@@ -39,14 +50,14 @@ export default function PhotoSlider({ photos, label }) {
       onTouchEnd={onTouchEnd}
     >
       <div className="absolute -inset-3 rotate-2 rounded-[2rem] bg-sun-400/25 sm:-inset-4" />
-      <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-forest-950 shadow-2xl ring-8 ring-white/15">
+      <div className={`relative ${aspect} overflow-hidden rounded-3xl bg-forest-950 shadow-2xl ring-8 ring-white/15`}>
         {photos.map((p, i) => (
           <img
-            key={p.src}
-            src={`${p.src}-1200.webp`}
-            srcSet={`${p.src}-640.webp 640w, ${p.src}-1200.webp 1200w`}
+            key={p.id || p.src}
+            src={photoUrls(p).lg}
+            srcSet={photoUrls(p).srcSet}
             sizes="(min-width: 1024px) 36rem, 100vw"
-            alt={p.alt}
+            alt={p.alt || `Photo ${i + 1}`}
             aria-hidden={i !== index}
             loading={i === 0 ? 'eager' : 'lazy'}
             style={{ objectPosition: p.position }}
@@ -77,7 +88,7 @@ export default function PhotoSlider({ photos, label }) {
         <div className="absolute inset-x-0 bottom-4 flex justify-center gap-2">
           {photos.map((p, i) => (
             <button
-              key={p.src}
+              key={p.id || p.src}
               type="button"
               onClick={() => setIndex(i)}
               aria-label={`Show photo ${i + 1} of ${count}`}

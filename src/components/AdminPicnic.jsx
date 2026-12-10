@@ -3,21 +3,25 @@ import { ArrowDown, ArrowUp, ExternalLink, ImagePlus, LoaderCircle, Plus, Refres
 import { getPicnic, savePicnic } from '../adminApi'
 import { picnicDefaults } from '../data/content'
 import { bannerUrls } from '../picnicApi'
+import { driveImage } from '../galleryApi'
 import { compressPhoto, imageSize } from '../submitForm'
 
 const MAX_ITEMS = 20
 const MAX_BANNERS = 4
 // Banners carry text, so they are kept sharper and larger than gallery photos
 const BANNER_OPTIONS = { maxSide: 2400, quality: 0.85 }
+// Photos cycling under the ticket at the top of the Picnic page
+const MAX_PHOTOS = 8
+const PHOTO_OPTIONS = { maxSide: 1600, quality: 0.8 }
 
 const errorText = {
   network: 'Could not reach the server. Check your internet connection and try again.',
   not_configured: 'The forms endpoint is not configured yet (formsEndpoint in src/data/content.js).',
-  invalid_photo: 'A banner could not be saved. Try a different JPEG or PNG image.',
+  invalid_photo: 'A banner or photo could not be saved. Try a different JPEG or PNG image.',
   invalid_date: 'The picnic date is not valid.',
   invalid_data: 'The details could not be read by the server. Reload the page and try again.',
   sharing_blocked:
-    'Google Drive did not allow a banner to be shared publicly, so the website could not show it. Check the Drive sharing settings of the Google account that runs the script.',
+    'Google Drive did not allow an image to be shared publicly, so the website could not show it. Check the Drive sharing settings of the Google account that runs the script.',
 }
 
 const iconButton =
@@ -32,6 +36,8 @@ const toForm = (picnic) => ({
   ...picnicDefaults,
   ...picnic,
   banners: picnic.banners || [],
+  // Settings saved before photos existed have none yet: they start from the built-in photos
+  photos: picnic.photos ?? picnicDefaults.photos ?? [],
   contacts: picnic.contacts || [],
   activities: picnic.activities || [],
   schedule: picnic.schedule || [],
@@ -39,17 +45,25 @@ const toForm = (picnic) => ({
   rules: (picnic.rules || []).map((text) => ({ text })),
 })
 
-// The settings to send, and the new banners to upload with them
+// A small preview of a photo: picked now (data URL), uploaded before (Drive) or bundled with the website
+function photoThumb(photo) {
+  if (photo.dataUrl) return photo.dataUrl
+  if (photo.id) return driveImage(photo.id, 480)
+  return photo.w ? `${photo.src}-sm.webp` : `${photo.src}-640.webp`
+}
+
+// The settings to send, and the new banners and photos to upload with them (numbered across both lists)
 function fromForm(form) {
   const uploads = []
-  const banners = form.banners.map((banner) => {
-    if (!banner.dataUrl) return banner
-    uploads.push({ photo: banner.dataUrl.split(',')[1], w: banner.w, h: banner.h })
+  const toEntry = (image) => {
+    if (!image.dataUrl) return image
+    uploads.push({ photo: image.dataUrl.split(',')[1], w: image.w, h: image.h })
     return { upload: uploads.length - 1 }
-  })
+  }
   const data = {
     ...form,
-    banners,
+    banners: form.banners.map(toEntry),
+    photos: form.photos.map(toEntry),
     bring: form.bring.map((item) => item.text),
     rules: form.rules.map((item) => item.text),
   }
@@ -67,6 +81,8 @@ export default function AdminPicnic({ onExpired }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const fileRef = useRef(null)
+  const [photoStatus, setPhotoStatus] = useState('idle') // idle | reading
+  const photoFileRef = useRef(null)
 
   async function load() {
     setLoading(true)
@@ -99,6 +115,34 @@ export default function AdminPicnic({ onExpired }) {
     const next = [...form.banners]
     ;[next[i], next[i + step]] = [next[i + step], next[i]]
     set('banners')(next)
+  }
+
+  function movePhoto(i, step) {
+    const next = [...form.photos]
+    ;[next[i], next[i + step]] = [next[i + step], next[i]]
+    set('photos')(next)
+  }
+
+  // Several photos can be picked at once, up to MAX_PHOTOS in all
+  async function pickPhotos(e) {
+    const files = Array.from(e.target.files || []).slice(0, MAX_PHOTOS - form.photos.length)
+    if (files.length === 0) return
+    setPhotoStatus('reading')
+    setError('')
+    setDone(false)
+    try {
+      const added = []
+      for (const file of files) {
+        const dataUrl = await compressPhoto(file, PHOTO_OPTIONS)
+        added.push({ dataUrl, ...(await imageSize(dataUrl)) })
+      }
+      setForm((f) => ({ ...f, photos: [...f.photos, ...added].slice(0, MAX_PHOTOS) }))
+    } catch {
+      setError('A file could not be read as an image. Try JPEG or PNG images.')
+    } finally {
+      setPhotoStatus('idle')
+      if (photoFileRef.current) photoFileRef.current.value = ''
+    }
   }
 
   async function pickBanner(e) {
@@ -338,6 +382,90 @@ export default function AdminPicnic({ onExpired }) {
               </label>
             )}
             <p className="mt-3 text-sm text-forest-800/70">Removed banners are moved to the Google Drive trash when you press Save.</p>
+          </Card>
+
+          <Card title="Photos">
+            <p className="-mt-2 mb-4 text-sm text-forest-800/70">
+              Shown one after another under the ticket at the top of the page, in this order. Wide (landscape) photos
+              work best. Up to {MAX_PHOTOS} photos. Give each a short description (e.g. “Students dancing by the
+              river”): it is read out to visitors who can’t see the photo.
+            </p>
+            {form.photos.length === 0 && (
+              <p className="mb-3 rounded-xl border-2 border-dashed border-forest-200 bg-forest-50 px-4 py-8 text-center text-sm font-semibold text-forest-700">
+                No photos — the photo box is hidden on the page
+              </p>
+            )}
+            <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {form.photos.map((photo, i) => (
+                <li key={photo.id || photo.src || photo.dataUrl} className="overflow-hidden rounded-xl bg-forest-50 ring-1 ring-forest-100">
+                  <img src={photoThumb(photo)} alt={photo.alt || `Photo ${i + 1}`} className="aspect-[2/1] w-full bg-forest-100 object-cover" />
+                  <label className="block px-2 pt-2">
+                    <span className="sr-only">Description of photo {i + 1}</span>
+                    <input
+                      value={photo.alt || ''}
+                      onChange={(e) =>
+                        set('photos')(form.photos.map((p, j) => (j === i ? { ...p, alt: e.target.value } : p)))
+                      }
+                      required
+                      maxLength={200}
+                      placeholder="Describe the photo *"
+                      title="A short description of the photo, read out by screen readers"
+                      className="min-h-9 w-full min-w-0 rounded-lg border border-forest-200 bg-white px-2 py-1 text-sm text-forest-950 outline-none focus:border-forest-500 focus:ring-2 focus:ring-forest-200"
+                    />
+                  </label>
+                  <div className="flex items-center p-1">
+                    <span className="min-w-0 flex-1 px-1.5 text-xs font-semibold text-forest-800">
+                      {i + 1}
+                      {photo.dataUrl && <span className="text-earth-600"> · new</span>}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => movePhoto(i, -1)}
+                      disabled={i === 0}
+                      aria-label={`Move photo ${i + 1} earlier`}
+                      className={iconButton}
+                    >
+                      <ArrowUp size={16} className="-rotate-90" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => movePhoto(i, 1)}
+                      disabled={i === form.photos.length - 1}
+                      aria-label={`Move photo ${i + 1} later`}
+                      className={iconButton}
+                    >
+                      <ArrowDown size={16} className="-rotate-90" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => set('photos')(form.photos.filter((_, j) => j !== i))}
+                      aria-label={`Remove photo ${i + 1}`}
+                      className={`${iconButton} text-red-700 hover:bg-red-50`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {form.photos.length < MAX_PHOTOS && (
+              <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-forest-700 px-4 py-2 font-bold text-white hover:bg-forest-800 focus-within:ring-4 focus-within:ring-forest-200">
+                {photoStatus === 'reading' ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                {photoStatus === 'reading' ? 'Preparing…' : 'Add photos'}
+                <input
+                  ref={photoFileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={pickPhotos}
+                  disabled={saving || photoStatus !== 'idle'}
+                  className="sr-only"
+                />
+              </label>
+            )}
+            <p className="mt-3 text-sm text-forest-800/70">
+              New photos upload when you press Save. Removed uploaded photos are moved to the Google Drive trash.
+            </p>
           </Card>
 
           <Card title="Title">

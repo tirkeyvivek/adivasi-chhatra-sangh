@@ -313,7 +313,7 @@ function PhotoCard({ photo, busy, error, onToggle, onDelete }) {
       <div className="relative aspect-[4/3] bg-forest-100">
         <img
           src={driveImage(photo.id, 640)}
-          alt={photo.caption}
+          alt={photo.caption || photo.event || 'Uploaded photo'}
           loading="lazy"
           className={`h-full w-full object-cover ${photo.visible ? '' : 'opacity-40 grayscale'}`}
         />

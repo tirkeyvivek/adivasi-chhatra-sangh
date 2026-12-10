@@ -15,7 +15,8 @@ export function toGalleryPhoto(photo) {
     lg: driveImage(photo.id, 1600),
     w: photo.w,
     h: photo.h,
-    alt: photo.caption,
+    // Every photo needs alt text: the caption, else the event, else a general description
+    alt: photo.caption || photo.event || 'Photo from a Sangh programme',
     event: photo.event,
     date: photo.date,
   }

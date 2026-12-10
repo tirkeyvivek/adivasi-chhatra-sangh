@@ -60,6 +60,17 @@ export const heroPhotos = [
   { src: '/photos/slides/1', alt: 'Sangh members welcoming a guest with a bouquet', position: 'center 25%' },
 ]
 
+// Picnic page: photos cycling under the ticket in the hero, until the admin uploads picnic photos
+// (/admin → Picnic → Photos). Gallery photos bundled with the website: { src, w, h, alt }.
+export const picnicPhotos = [
+  { src: '/photos/gallery/14', w: 1280, h: 960, alt: 'Rally participants carrying traditional bows and flags' },
+  { src: '/photos/gallery/9', w: 1280, h: 720, alt: 'Sangh members pose together under palm trees' },
+  { src: '/photos/gallery/32', w: 1179, h: 667, alt: 'Central committee members gathered on a rocky hillside with green flags' },
+  { src: '/photos/gallery/17', w: 1280, h: 960, alt: 'A large assembly of students with the Sangh banner on a college lawn' },
+  { src: '/photos/gallery/15', w: 1280, h: 960, alt: 'Guests plant a sapling at a Sangh programme' },
+  { src: '/photos/gallery/25', w: 1280, h: 960, alt: 'Students gathered outside a college campus' },
+]
+
 // Home gallery. Each src has -sm.webp (640 wide) and -lg.webp (w × h) copies made from public/photos/pics/*.jpeg.
 // span: 'feature' = 2×2 tile, 'tall' = 1×2 tile. Photos the admin uploads (src/galleryApi.js) come first.
 // Before "View all", tiles are shown until they fill this many grid cells: 16 = 4 full rows on desktop.
@@ -265,6 +276,8 @@ export const picnicDefaults = {
   venue: 'Baghmari River',
   mapUrl: '',
   contribution: '₹499 per person',
+  // Photos under the ticket at the top of the page (the admin can upload their own)
+  photos: picnicPhotos,
   // The fee is paid by UPI to this ID; the student then sends the payment's UTR and the admin checks it.
   // upiName is the name the UPI app shows for the ID: the bank's spelling, so students see the same name in both
   upiId: '9693471894@ybl',

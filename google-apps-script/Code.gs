@@ -450,6 +450,8 @@ const PICNIC_CACHE_KEY = 'picnic_public'
 const PICNIC_CACHE_SECONDS = 10 * 60
 const PICNIC_MAX_ITEMS = 20
 const PICNIC_MAX_BANNERS = 4
+// Photos cycling under the ticket at the top of the Picnic page
+const PICNIC_MAX_PHOTOS = 8
 // Banners that ship with the website (public/photos/...) may be kept without uploading them again
 const STATIC_BANNER = /^\/photos\/[\w\/-]+$/
 
@@ -497,10 +499,10 @@ function publicPicnic() {
   return result
 }
 
-// params.data: the settings as JSON. Its banners list, in display order, holds for each banner either
-// { id } to keep an uploaded banner, { src, w, h } to keep one bundled with the website, or { upload: n }
-// for a new image sent as params.upload<n> (base64 JPEG) with uploadW<n>/uploadH<n>.
-// Uploaded banners left out of the list are moved to the Drive trash.
+// params.data: the settings as JSON. Its banners and photos lists, in display order, hold for each image either
+// { id } to keep an uploaded image, { src, w, h } to keep one bundled with the website, or { upload: n }
+// for a new image sent as params.upload<n> (base64 JPEG) with uploadW<n>/uploadH<n>; n counts across both lists.
+// Uploaded images left out of the lists are moved to the Drive trash.
 function savePicnic(params) {
   let input
   try {
@@ -512,14 +514,15 @@ function savePicnic(params) {
   const picnic = cleanPicnic(input)
   if (picnic.date && !/^\d{4}-\d{2}-\d{2}$/.test(picnic.date)) return { ok: false, error: 'invalid_date' }
   const entries = (Array.isArray(input.banners) ? input.banners : []).slice(0, PICNIC_MAX_BANNERS)
+  const photoEntries = (Array.isArray(input.photos) ? input.photos : []).slice(0, PICNIC_MAX_PHOTOS)
   const size = (value) => Math.min(Math.max(Math.round(Number(value)) || 0, 1), 10000)
 
-  // New banners are uploaded before anything is saved; if one fails, the others are trashed and nothing changes
+  // New images are uploaded before anything is saved; if one fails, the others are trashed and nothing changes
   const uploaded = {}
-  for (const entry of entries) {
+  for (const entry of entries.concat(photoEntries)) {
     const slot = entry && String(entry.upload)
-    if (!/^\d$/.test(slot || '') || uploaded[slot] || !params[`upload${slot}`]) continue
-    const result = uploadBanner(params[`upload${slot}`])
+    if (!/^\d{1,2}$/.test(slot || '') || uploaded[slot] || !params[`upload${slot}`]) continue
+    const result = uploadBanner(params[`upload${slot}`], photoEntries.indexOf(entry) >= 0 ? 'photo' : 'banner')
     if (!result.ok) {
       Object.keys(uploaded).forEach((key) => trashFile(uploaded[key].id))
       return result
@@ -532,24 +535,37 @@ function savePicnic(params) {
   lock.waitLock(10000)
   try {
     const saved = readPicnic()
-    const savedBanners = (saved && saved.banners) || []
+    const savedImages = ((saved && saved.banners) || []).concat((saved && saved.photos) || [])
     const used = {}
-    picnic.banners = entries
-      .map((entry) => {
-        if (!entry || typeof entry !== 'object') return null
-        if (entry.upload !== undefined) return uploaded[String(entry.upload)] || null
-        // Only banners this script stored can be kept by id, never a file id sent by the browser
-        if (entry.id) return savedBanners.find((b) => b.id && b.id === String(entry.id)) || null
-        if (STATIC_BANNER.test(String(entry.src || ''))) return { src: String(entry.src), w: size(entry.w), h: size(entry.h) }
-        return null
-      })
-      .filter((banner) => {
-        const key = banner && (banner.id || banner.src)
-        if (!key || used[key]) return false
-        used[key] = true
-        return true
-      })
-    oldIds = savedBanners.filter((b) => b.id && !used[b.id]).map((b) => b.id)
+    // The images of one list as saved: uploaded now, kept from before, or bundled with the website,
+    // each with the description (alt text) the admin gave it
+    const resolve = (list) =>
+      list
+        .map((entry) => {
+          if (!entry || typeof entry !== 'object') return null
+          let image = null
+          if (entry.upload !== undefined) image = uploaded[String(entry.upload)] || null
+          // Only images this script stored can be kept by id, never a file id sent by the browser
+          else if (entry.id) image = savedImages.find((b) => b.id && b.id === String(entry.id)) || null
+          else if (STATIC_BANNER.test(String(entry.src || ''))) {
+            image = { src: String(entry.src), w: size(entry.w), h: size(entry.h) }
+          }
+          if (!image) return null
+          const copy = Object.assign({}, image)
+          delete copy.alt
+          const alt = String(entry.alt || '').trim().slice(0, 200)
+          if (alt) copy.alt = alt
+          return copy
+        })
+        .filter((image) => {
+          const key = image && (image.id || image.src)
+          if (!key || used[key]) return false
+          used[key] = true
+          return true
+        })
+    picnic.banners = resolve(entries)
+    picnic.photos = resolve(photoEntries)
+    oldIds = savedImages.filter((b) => b.id && !used[b.id]).map((b) => b.id)
     // A postponed picnic keeps its bookings. A date change after the old date has passed is a new picnic,
     // so the old bookings stay with the old date.
     if (saved && saved.date && picnic.date && saved.date !== picnic.date && saved.date >= todayText()) {
@@ -569,8 +585,8 @@ function savePicnic(params) {
   return { ok: true, picnic }
 }
 
-// Saves one banner to the link-shared picnic folder: { ok, id } or { ok: false, error }
-function uploadBanner(data) {
+// Saves one banner or photo (kind) to the link-shared picnic folder: { ok, id } or { ok: false, error }
+function uploadBanner(data, kind) {
   let bytes
   try {
     bytes = Utilities.base64Decode(String(data).replace(/^data:image\/jpeg;base64,/, ''))
@@ -581,7 +597,7 @@ function uploadBanner(data) {
   const isJpeg = bytes.length > 2 && (bytes[0] & 0xff) === 0xff && (bytes[1] & 0xff) === 0xd8
   if (!isJpeg || bytes.length > MAX_BANNER_BYTES) return { ok: false, error: 'invalid_photo' }
   const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm.ss')
-  const file = picnicFolder().createFile(Utilities.newBlob(bytes, 'image/jpeg', `${stamp} picnic banner.jpg`))
+  const file = picnicFolder().createFile(Utilities.newBlob(bytes, 'image/jpeg', `${stamp} picnic ${kind || 'banner'}.jpg`))
   try {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
   } catch (err) {
@@ -601,7 +617,7 @@ function trashFile(id) {
   }
 }
 
-// Keeps only the known fields, as trimmed text of limited length; the banners are set by savePicnic
+// Keeps only the known fields, as trimmed text of limited length; the banners and photos are set by savePicnic
 function cleanPicnic(input) {
   const text = (value, max) => String(value === null || value === undefined ? '' : value).trim().slice(0, max)
   const list = (value, toItem) =>
@@ -642,6 +658,7 @@ function cleanPicnic(input) {
     bring: list(input.bring, (item) => text(item.text, 200)).filter(Boolean),
     rules: list(input.rules, (item) => text(item.text, 200)).filter(Boolean),
     banners: [],
+    photos: [],
   }
 }
 

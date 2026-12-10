@@ -75,7 +75,7 @@ export function Hills({ className = '' }) {
 }
 
 // The source JPEG has a thin frame at its edges, so it is zoomed slightly inside a circular crop
-export function Logo({ className = '', alt = '' }) {
+export function Logo({ className = '', alt = 'Adivasi Chhatra Sangh logo' }) {
   return (
     <span className={`inline-block shrink-0 overflow-hidden rounded-full bg-white ${className}`}>
       <img src={org.logo} alt={alt} className="h-full w-full scale-[1.08] object-cover" />
