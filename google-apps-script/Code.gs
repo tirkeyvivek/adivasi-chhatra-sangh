@@ -660,6 +660,8 @@ const BOOKING_HEADERS = [
   // Short ID the student can note down (ACS-7K3P9Q); with the mobile number it finds the ticket again
   'Booking ID',
   'Gender', 'Food',
+  // Chosen from the form's list or typed; 'Department / College' then holds just the department
+  'College',
 ]
 const GENDERS = ['Male', 'Female', 'Other']
 const FOODS = ['Veg', 'Non-veg']
@@ -746,6 +748,7 @@ function readBookings(sheet) {
       bookingId: String(cells[18]),
       gender: asText(cells[19]),
       food: asText(cells[20]),
+      college: asText(cells[21]),
     }))
     .filter((b) => BOOKING_CODE.test(b.code))
 }
@@ -753,7 +756,7 @@ function readBookings(sheet) {
 // Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
 const BOOKING_FORMATS = [
   'dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm',
-  '@', '@', '@', '@', '@', '@', 'dd mmm yyyy, hh:mm', '@', '@', '@',
+  '@', '@', '@', '@', '@', '@', 'dd mmm yyyy, hh:mm', '@', '@', '@', '@',
 ]
 
 // A Booking ID no other booking has
@@ -837,6 +840,7 @@ function bookPicnic(params) {
   const name = clean(params.name).slice(0, 100)
   const department = clean(params.department).slice(0, 150)
   const university = clean(params.university).slice(0, 150)
+  const college = clean(params.college).slice(0, 150)
   const address = clean(params.address).slice(0, 300)
   const course = ['UG', 'PG'].indexOf(params.course) >= 0 ? params.course : ''
   const session = clean(params.session).slice(0, 20)
@@ -876,7 +880,7 @@ function bookPicnic(params) {
     bookingId = newBookingId(all)
     appendBooking(sheet, [
       new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', '',
-      email, university, address, course, session, '', '', bookingId, gender, food,
+      email, university, address, course, session, '', '', bookingId, gender, food, college,
     ])
     // Write now, before the lock is released, so a second request sees this booking
     SpreadsheetApp.flush()
@@ -897,7 +901,8 @@ function bookPicnic(params) {
           `Mobile: ${phone}`,
           `Email: ${email}`,
           `University: ${university}`,
-          `Department / College: ${department}`,
+          `College: ${college}`,
+          `Department: ${department}`,
           `Course: ${course}  Session: ${session}`,
           `Address: ${address}`,
           `Booking ID: ${bookingId}`,
@@ -949,7 +954,8 @@ function ticketView(code) {
       bookingId: booking.bookingId,
       status: booking.status,
       name: booking.name,
-      department: booking.department,
+      // As written on the ticket: "History, Marwari College, Ranchi"
+      department: [booking.department, booking.college].filter(Boolean).join(', '),
       university: booking.university,
       phoneEnd: booking.phone.slice(-4),
       ticketNo: booking.status === 'Paid' ? booking.ticketNo : '',

@@ -122,6 +122,7 @@ export default function AdminTickets({ onExpired }) {
         (!query ||
           b.name.toLowerCase().includes(query) ||
           b.department.toLowerCase().includes(query) ||
+          (b.college || '').toLowerCase().includes(query) ||
           (b.university || '').toLowerCase().includes(query) ||
           (b.email || '').toLowerCase().includes(query) ||
           (digits.length > 2 && b.phone.includes(digits)) ||
@@ -133,11 +134,11 @@ export default function AdminTickets({ onExpired }) {
 
   function exportCsv() {
     const header = [
-      'Booked at', 'Booking ID', 'Ticket no.', 'Name', 'Gender', 'Food', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
+      'Booked at', 'Booking ID', 'Ticket no.', 'Name', 'Gender', 'Food', 'Mobile', 'Email', 'University', 'College', 'Department', 'Course', 'Session',
       'Address', 'Status', 'UTR', 'Fee paid', 'Paid at', 'Checked in at',
     ]
     const lines = visible.map((b) => [
-      timeText(b.bookedAt), b.bookingId, b.ticketNo, b.name, b.gender, b.food, b.phone, b.email, b.university, b.department, b.course, b.session,
+      timeText(b.bookedAt), b.bookingId, b.ticketNo, b.name, b.gender, b.food, b.phone, b.email, b.university, b.college, b.department, b.course, b.session,
       b.address, statusLabels[shownStatus(b)], b.utr, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
     ])
     const csv = '﻿' + [header, ...lines].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
@@ -319,9 +320,9 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
             {booking.ticketNo !== '' && <span className="mr-2 font-mono text-earth-600">#{booking.ticketNo}</span>}
             {booking.name}
           </h3>
-          {[booking.university, booking.department].some(Boolean) && (
+          {[booking.university, booking.college, booking.department].some(Boolean) && (
             <p className="text-forest-800/80 [overflow-wrap:anywhere]">
-              {[booking.department, booking.university].filter(Boolean).join(' · ')}
+              {[booking.department, booking.college, booking.university].filter(Boolean).join(' · ')}
             </p>
           )}
           {[booking.gender, booking.food, booking.course, booking.session].some(Boolean) && (

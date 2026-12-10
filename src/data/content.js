@@ -325,6 +325,25 @@ export const picnicUniversities = [
   'Binod Bihari Mahto Koylanchal University, Dhanbad',
 ]
 
+// A few colleges of each university for the booking form's College dropdown; students can always type another.
+// Keyed by the university's name exactly as in picnicUniversities.
+const CAMPUS = 'University campus (departments)'
+export const picnicColleges = {
+  'Ranchi University, Ranchi': ['Marwari College, Ranchi', "Ranchi Women's College, Ranchi", 'Doranda College, Ranchi'],
+  'Dr. Shyama Prasad Mukherjee University (DSPMU), Ranchi': [CAMPUS],
+  'Central University of Jharkhand, Ranchi': [CAMPUS],
+  'Birsa Agricultural University, Ranchi': ['Ranchi Agriculture College, Kanke', 'Ranchi Veterinary College, Kanke'],
+  'Kolhan University, Chaibasa': ['Tata College, Chaibasa', 'Jamshedpur Co-operative College', 'Karim City College, Jamshedpur'],
+  'Vinoba Bhave University, Hazaribagh': ['Annada College, Hazaribagh', 'Markham College of Commerce, Hazaribagh'],
+  'Sido Kanhu Murmu University, Dumka': ['S.P. College, Dumka', 'Godda College, Godda'],
+  'Nilamber-Pitamber University, Medininagar': ['G.L.A. College, Medininagar', 'J.S. College, Daltonganj'],
+  'Binod Bihari Mahto Koylanchal University, Dhanbad': [
+    'P.K. Roy Memorial College, Dhanbad',
+    'R.S.P. College, Jharia',
+    'S.S.L.N.T. Mahila College, Dhanbad',
+  ],
+}
+
 export const leaders = [
   {
     name: 'Sushil Oraon',

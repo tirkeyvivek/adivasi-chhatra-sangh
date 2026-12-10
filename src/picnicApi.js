@@ -76,7 +76,7 @@ async function post(action, fields) {
   return data
 }
 
-// Sends a booking request (name, gender, food, phone, email, university, department, course, session, address, website);
+// Sends a booking request (name, gender, food, phone, email, university, college, department, course, session, address, website);
 // returns { code, bookingId }: the code of the new ticket link and the short Booking ID (ACS-7K3P9Q)
 export async function bookPicnic(fields) {
   const { code, bookingId } = await post('picnicBook', fields)

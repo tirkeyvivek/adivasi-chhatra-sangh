@@ -16,7 +16,7 @@ import {
   User,
   UserPlus,
 } from 'lucide-react'
-import { picnicUniversities } from '../data/content'
+import { picnicColleges, picnicUniversities } from '../data/content'
 import { bookPicnic, saveBooking, savedBookings, shortDate } from '../picnicApi'
 import { BookingIdNote } from './BookingId'
 
@@ -40,8 +40,8 @@ const errorText = {
 
 const OTHER = 'Other'
 const emptyForm = {
-  name: '', gender: '', food: '', phone: '', email: '', university: '', otherUniversity: '', department: '',
-  course: '', session: '', address: '', website: '',
+  name: '', gender: '', food: '', phone: '', email: '', university: '', otherUniversity: '', college: '',
+  otherCollege: '', department: '', course: '', session: '', address: '', website: '',
 }
 
 const inputClass =
@@ -61,6 +61,16 @@ export default function PicnicBooking({ picnic }) {
     onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
   })
 
+  // The colleges listed for the chosen university; with none listed (or "Other university") the college is typed
+  const colleges = picnicColleges[form.university] || []
+  const typedCollege = colleges.length === 0 || form.college === OTHER
+
+  // Choosing another university clears the college picked for the one before
+  const universityField = {
+    value: form.university,
+    onChange: (e) => setForm((f) => ({ ...f, university: e.target.value, college: '', otherCollege: '' })),
+  }
+
   // Date, place and fee shown as small tags at the top of the form
   const chips = [
     { icon: CalendarDays, text: shortDate(picnic.date) },
@@ -73,9 +83,10 @@ export default function PicnicBooking({ picnic }) {
     setStatus('sending')
     setError('')
     try {
-      const { otherUniversity, ...fields } = form
+      const { otherUniversity, otherCollege, ...fields } = form
       const university = form.university === OTHER ? otherUniversity.trim() : form.university
-      const { code, bookingId } = await bookPicnic({ ...fields, university })
+      const college = typedCollege ? otherCollege.trim() : form.college
+      const { code, bookingId } = await bookPicnic({ ...fields, university, college })
       if (code) saveBooking({ code, date: picnic.date, name: form.name.trim(), bookingId })
       setBooked({ code, bookingId, name: form.name.trim() })
       setForm(emptyForm)
@@ -236,7 +247,7 @@ export default function PicnicBooking({ picnic }) {
             <FormSection icon={GraduationCap} title="College">
               <label className="col-span-2 block">
                 <FieldLabel>University</FieldLabel>
-                <select {...field('university')} className={inputClass}>
+                <select {...universityField} className={inputClass}>
                   <option value="">Choose your university</option>
                   {picnicUniversities.map((u) => (
                     <option key={u}>{u}</option>
@@ -250,15 +261,35 @@ export default function PicnicBooking({ picnic }) {
                   <input {...field('otherUniversity')} maxLength={150} className={inputClass} />
                 </label>
               )}
+              {form.university && colleges.length > 0 && (
+                <label className="col-span-2 block">
+                  <FieldLabel>College</FieldLabel>
+                  <select {...field('college')} className={inputClass}>
+                    <option value="">Choose your college</option>
+                    {colleges.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                    <option value={OTHER}>Other college</option>
+                  </select>
+                </label>
+              )}
+              {form.university && typedCollege && (
+                <label className="col-span-2 block">
+                  <FieldLabel>College name</FieldLabel>
+                  <IconInput icon={Building2}>
+                    <input
+                      {...field('otherCollege')}
+                      maxLength={150}
+                      placeholder="e.g. St. Xavier's College, Ranchi"
+                      className={iconInputClass}
+                    />
+                  </IconInput>
+                </label>
+              )}
               <label className="col-span-2 block">
-                <FieldLabel>College / Department</FieldLabel>
-                <IconInput icon={Building2}>
-                  <input
-                    {...field('department')}
-                    maxLength={150}
-                    placeholder="e.g. History, Ranchi College"
-                    className={iconInputClass}
-                  />
+                <FieldLabel>Department / Subject</FieldLabel>
+                <IconInput icon={GraduationCap}>
+                  <input {...field('department')} maxLength={150} placeholder="e.g. History" className={iconInputClass} />
                 </IconInput>
               </label>
               <fieldset className="block">
