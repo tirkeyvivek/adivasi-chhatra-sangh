@@ -25,10 +25,14 @@ const errorText = {
 
 const statusStyles = {
   Pending: 'bg-sun-300/40 text-earth-600 ring-sun-400/70',
+  Verify: 'bg-sky-50 text-sky-800 ring-sky-300',
   Paid: 'bg-forest-50 text-forest-700 ring-forest-200',
   Cancelled: 'bg-red-50 text-red-700 ring-red-200',
 }
-const statusLabels = { Pending: 'Fee pending', Paid: 'Paid', Cancelled: 'Cancelled' }
+const statusLabels = { Pending: 'Fee pending', Verify: 'Payment to verify', Paid: 'Paid', Cancelled: 'Cancelled' }
+
+// A pending booking whose student has sent a UPI payment's UTR is waiting for the admin to check it
+const shownStatus = (b) => (b.status === 'Pending' && b.utr ? 'Verify' : b.status)
 
 const inputClass =
   'min-h-11 w-full min-w-0 rounded-xl border border-forest-200 bg-white px-3 py-2 text-base text-forest-950 outline-none transition focus:border-forest-500 focus:ring-4 focus:ring-forest-200'
@@ -101,7 +105,8 @@ export default function AdminTickets({ onExpired }) {
     const paid = bookings.filter((b) => b.status === 'Paid')
     return {
       requests: active.length,
-      pending: active.filter((b) => b.status === 'Pending').length,
+      verify: active.filter((b) => shownStatus(b) === 'Verify').length,
+      pending: active.filter((b) => shownStatus(b) === 'Pending').length,
       paid: paid.length,
       arrived: paid.filter((b) => b.checkedInAt).length,
       collected: paid.reduce((sum, b) => sum + (Number(b.fee) || 0), 0),
@@ -113,13 +118,14 @@ export default function AdminTickets({ onExpired }) {
     const digits = query.replace(/\D/g, '')
     return bookings.filter(
       (b) =>
-        (!statusFilter || b.status === statusFilter) &&
+        (!statusFilter || shownStatus(b) === statusFilter) &&
         (!query ||
           b.name.toLowerCase().includes(query) ||
           b.department.toLowerCase().includes(query) ||
           (b.university || '').toLowerCase().includes(query) ||
           (b.email || '').toLowerCase().includes(query) ||
           (digits.length > 2 && b.phone.includes(digits)) ||
+          (digits.length > 3 && (b.utr || '').includes(digits)) ||
           String(b.ticketNo) === query)
     )
   }, [bookings, search, statusFilter])
@@ -127,11 +133,11 @@ export default function AdminTickets({ onExpired }) {
   function exportCsv() {
     const header = [
       'Booked at', 'Ticket no.', 'Name', 'Mobile', 'Email', 'University', 'College / Department', 'Course', 'Session',
-      'Address', 'Status', 'Fee paid', 'Paid at', 'Checked in at',
+      'Address', 'Status', 'UTR', 'Fee paid', 'Paid at', 'Checked in at',
     ]
     const lines = visible.map((b) => [
       timeText(b.bookedAt), b.ticketNo, b.name, b.phone, b.email, b.university, b.department, b.course, b.session,
-      b.address, b.status, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
+      b.address, statusLabels[shownStatus(b)], b.utr, b.fee, timeText(b.paidAt), timeText(b.checkedInAt),
     ])
     const csv = '﻿' + [header, ...lines].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -152,8 +158,9 @@ export default function AdminTickets({ onExpired }) {
             Tickets
           </h1>
           <p className="text-sm text-forest-800/70">
-            Booking requests for the picnic{data?.picnicDate ? ` on ${formatPicnicDate(data.picnicDate)}` : ''}. Mark a
-            booking paid when the fee is received: that issues the ticket.
+            Booking requests for the picnic{data?.picnicDate ? ` on ${formatPicnicDate(data.picnicDate)}` : ''}. When a
+            student sends a UTR, find that UTR in your UPI or bank app, check the amount, then mark the booking paid:
+            that issues the ticket.
           </p>
         </div>
         <div className="flex gap-2">
@@ -184,8 +191,8 @@ export default function AdminTickets({ onExpired }) {
       )}
 
       {!data && loading && (
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Loading bookings">
-          {[0, 1, 2, 3, 4].map((i) => (
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Loading bookings">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="h-24 animate-pulse rounded-2xl bg-white ring-1 ring-forest-100" />
           ))}
         </div>
@@ -193,9 +200,10 @@ export default function AdminTickets({ onExpired }) {
 
       {data && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
             <Tile label="Requests" value={stats.requests} />
-            <Tile label="Fee pending" value={stats.pending} alert={stats.pending > 0} />
+            <Tile label="To verify" value={stats.verify} alert={stats.verify > 0} />
+            <Tile label="Not paid yet" value={stats.pending} />
             <Tile label="Tickets issued" value={stats.paid} />
             <Tile label="Arrived" value={stats.arrived} />
             <Tile label="Fee collected" value={`₹${stats.collected.toLocaleString('en-IN')}`} />
@@ -211,7 +219,7 @@ export default function AdminTickets({ onExpired }) {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, department, mobile or ticket no."
+                placeholder="Search name, department, mobile, UTR or ticket no."
                 className={`${inputClass} pl-10`}
               />
             </label>
@@ -222,6 +230,7 @@ export default function AdminTickets({ onExpired }) {
               className={`${inputClass} sm:w-48`}
             >
               <option value="">All bookings</option>
+              <option value="Verify">Payment to verify</option>
               <option value="Pending">Fee pending</option>
               <option value="Paid">Paid</option>
               <option value="Cancelled">Cancelled</option>
@@ -273,6 +282,7 @@ function Tile({ label, value, alert = false }) {
 
 function BookingCard({ booking, defaultFee, busy, error, onChange }) {
   const [copied, setCopied] = useState(false)
+  const [utrCopied, setUtrCopied] = useState(false)
   const url = ticketUrl(booking.code)
   const message = `जय जोहार ${booking.name}! आपका पिकनिक टिकट (क्रम सं0 ${booking.ticketNo}) तैयार है: ${url}\nगेट पर QR कोड दिखाएँ।`
   const waPhone = `91${booking.phone}`
@@ -281,6 +291,13 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
     if (await copyText(url)) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+    }
+  }
+
+  async function copyUtr() {
+    if (await copyText(booking.utr)) {
+      setUtrCopied(true)
+      setTimeout(() => setUtrCopied(false), 2000)
     }
   }
 
@@ -331,15 +348,33 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
         </div>
         <div className="flex items-center gap-2">
           {busy && <LoaderCircle size={16} className="animate-spin text-forest-500" aria-label="Saving" />}
-          <span className={`rounded-full px-3 py-1 text-sm font-bold ring-1 ${statusStyles[booking.status]}`}>
-            {statusLabels[booking.status]}
+          <span className={`rounded-full px-3 py-1 text-sm font-bold ring-1 ${statusStyles[shownStatus(booking)]}`}>
+            {statusLabels[shownStatus(booking)]}
           </span>
         </div>
       </div>
 
+      {booking.status === 'Pending' && booking.utr && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-sky-50 px-3 py-2 ring-1 ring-sky-200">
+          <span className="text-sm font-semibold text-sky-900">UTR</span>
+          <span className="font-mono text-lg font-bold tracking-wider text-sky-950">{booking.utr}</span>
+          <button
+            onClick={copyUtr}
+            className="inline-flex items-center gap-1 text-sm font-bold text-sky-800 hover:underline"
+          >
+            {utrCopied ? <Check size={14} /> : <Copy size={14} />} {utrCopied ? 'Copied' : 'Copy'}
+          </button>
+          {booking.utrAt && <span className="text-sm text-sky-900/70">sent {timeText(booking.utrAt)}</span>}
+          <span className="w-full text-sm text-sky-900/80">
+            Find this UTR in your UPI or bank app and check that {defaultFee ? `₹${defaultFee}` : 'the fee'} came in.
+          </span>
+        </div>
+      )}
+
       {booking.status === 'Paid' && (
         <p className="mt-2 text-sm text-forest-800/80">
           ₹{booking.fee || 0} received {timeText(booking.paidAt)}
+          {booking.utr && <span className="ml-1 font-mono">· UTR {booking.utr}</span>}
           {booking.checkedInAt && (
             <span className="ml-2 inline-flex items-center gap-1 font-bold text-forest-700">
               <BadgeCheck size={15} /> Arrived {timeText(booking.checkedInAt)}
@@ -364,6 +399,19 @@ function BookingCard({ booking, defaultFee, busy, error, onChange }) {
             >
               <Check size={15} /> {defaultFee ? `₹${defaultFee} received` : 'Fee received'} — issue ticket
             </button>
+            {booking.utr && (
+              <button
+                onClick={() =>
+                  window.confirm(
+                    `No payment with UTR ${booking.utr}? The UTR is removed and ${booking.name}'s ticket page asks for it again. Tell them on WhatsApp.`
+                  ) && onChange({ clearUtr: true })
+                }
+                disabled={busy}
+                className={`${smallButton} text-earth-600 hover:bg-sun-300/30`}
+              >
+                Wrong UTR
+              </button>
+            )}
             <button
               onClick={() => window.confirm(`Cancel the booking of ${booking.name}?`) && onChange({ status: 'Cancelled' })}
               disabled={busy}

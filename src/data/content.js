@@ -265,12 +265,16 @@ export const picnicDefaults = {
   venue: 'Baghmari River',
   mapUrl: '',
   contribution: '₹499 per person',
+  // The fee is paid by UPI to this ID; the student then sends the payment's UTR and the admin checks it.
+  // upiName is the name the UPI app shows for the ID: the bank's spelling, so students see the same name in both
+  upiId: '9693471894@ybl',
+  upiName: 'Vivek Tirky',
   // Urgency message shown in red on the page; seatsLeft is a number, or '' to leave it out
   seatsNote: 'सीटें सीमित हैं — जल्दी बुक करें!',
   seatsLeft: '',
   // Online booking requests (see /admin → Tickets). Off until the admin turns it on.
   bookingOpen: false,
-  bookingNote: 'Send your details, then pay the fee to any of the contacts below. Your ticket is ready as soon as the fee is received.',
+  bookingNote: 'Send your details, then pay the fee by UPI on the next screen. Your ticket is ready as soon as the payment is checked.',
   // First ticket number for online tickets, e.g. to carry on after the paper ticket book
   ticketStart: '1',
   // WhatsApp group invite link (https://chat.whatsapp.com/...), shown as a "Join the WhatsApp group" button

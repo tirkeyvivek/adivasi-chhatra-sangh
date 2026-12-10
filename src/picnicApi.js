@@ -96,6 +96,22 @@ export async function fetchTicket(code) {
   return data.ticket
 }
 
+// Sends the 12-digit UTR of the student's UPI payment; rejects with invalid_utr, utr_used, already_paid, ...
+export async function submitPayment(code, utr) {
+  const { utr: saved } = await post('picnicPayment', { code, utr })
+  return saved
+}
+
+// upi:// link that opens the phone's UPI apps with the payee and amount filled in
+export function upiLink({ upiId, upiName, amount, note }) {
+  // The UPI ID keeps its @ as it is: some UPI apps don't decode %40
+  const parts = [`pa=${upiId}`, `pn=${encodeURIComponent(upiName || upiId)}`]
+  if (amount) parts.push(`am=${Number(amount).toFixed(2)}`)
+  parts.push('cu=INR')
+  if (note) parts.push(`tn=${encodeURIComponent(note.slice(0, 50))}`)
+  return `upi://pay?${parts.join('&')}`
+}
+
 export function ticketUrl(code) {
   return `${window.location.origin}/picnic/ticket/${code}`
 }

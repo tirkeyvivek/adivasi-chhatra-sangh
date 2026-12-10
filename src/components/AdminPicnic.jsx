@@ -245,6 +245,30 @@ export default function AdminPicnic({ onExpired }) {
               Online tickets are numbered from the first ticket number. Set it past the last number in the paper ticket
               book so the two never clash.
             </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="UPI ID for the fee">
+                <input
+                  {...field('upiId')}
+                  required={Boolean(form.bookingOpen)}
+                  maxLength={100}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  pattern="[a-zA-Z0-9._\-]{2,64}@[a-zA-Z0-9]{2,64}"
+                  title="A UPI ID such as 98xxxxxxxx@ybl"
+                  placeholder="e.g. 98xxxxxxxx@ybl"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Name on that UPI ID">
+                <input {...field('upiName')} maxLength={60} placeholder="Exactly as GPay/PhonePe shows it after scanning" className={inputClass} />
+              </Field>
+            </div>
+            <p className="mt-2 text-sm text-forest-800/70">
+              After booking, students pay the Contribution amount (set under Details) to this UPI ID and send the
+              payment’s 12-digit UTR. Match the UTR in your bank app, then mark the booking paid under Tickets. The UPI
+              ID is shown publicly on ticket pages, and is needed while online booking is on.
+            </p>
           </Card>
 
           <Card title="Banners">

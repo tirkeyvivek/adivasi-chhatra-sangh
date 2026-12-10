@@ -112,11 +112,12 @@ export async function listBookings() {
   return { picnicDate, defaultFee, bookings }
 }
 
-// changes: { status: 'Paid' | 'Pending' | 'Cancelled', clearCheckIn: true }. Returns the updated booking.
-// The fee recorded for Paid is always the picnic's contribution amount.
-export async function updateBooking(code, { status = '', clearCheckIn = false } = {}) {
+// changes: { status: 'Paid' | 'Pending' | 'Cancelled', clearCheckIn: true, clearUtr: true }.
+// Returns the updated booking. The fee recorded for Paid is always the picnic's contribution amount.
+export async function updateBooking(code, { status = '', clearCheckIn = false, clearUtr = false } = {}) {
   const fields = { token: getToken() || '', code, status }
   if (clearCheckIn) fields.clearCheckIn = 'Yes'
+  if (clearUtr) fields.clearUtr = 'Yes'
   const { booking } = await call('picnicBookingUpdate', fields)
   return booking
 }

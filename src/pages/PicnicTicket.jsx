@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import PaperTicket from '../components/PaperTicket'
 import QrCode from '../components/QrCode'
+import UpiPayment from '../components/UpiPayment'
 import { checkInTicket, fetchTicket, gateKey, setGateKey, ticketUrl, verifyGateKey } from '../picnicApi'
 
 const loadErrors = {
@@ -83,13 +84,13 @@ export default function PicnicTicket() {
           </div>
         )}
 
-        {ticket && <TicketView ticket={ticket} code={code} />}
+        {ticket && <TicketView ticket={ticket} code={code} onChange={setTicket} />}
       </div>
     </section>
   )
 }
 
-function TicketView({ ticket, code }) {
+function TicketView({ ticket, code, onChange }) {
   const [copied, setCopied] = useState(false)
   const url = ticketUrl(code)
   const picnic = { ...(ticket.picnic || {}), date: ticket.picnicDate }
@@ -119,15 +120,38 @@ function TicketView({ ticket, code }) {
     <>
       <PaperTicket picnic={picnic} holder={holder} stub={stub} stamp={stamp} />
 
-      {ticket.status === 'Pending' && (
+      {ticket.status === 'Pending' && picnic.upiId && (
+        <>
+          <UpiPayment
+            code={code}
+            name={ticket.name}
+            picnic={picnic}
+            utr={ticket.utr}
+            onSent={(utr) => onChange({ ...ticket, utr })}
+          />
+          {picnic.contacts?.length > 0 && (
+            <div className="mt-3 rounded-2xl bg-white/95 p-5">
+              <p className="font-semibold text-forest-900">Problem paying? Call the organisers for help.</p>
+              <p className="text-sm text-forest-800/75">
+                Send the fee only to the UPI ID above ({picnic.upiName || picnic.upiId}).
+              </p>
+              <Contacts contacts={picnic.contacts} />
+            </div>
+          )}
+        </>
+      )}
+
+      {ticket.status === 'Pending' && !picnic.upiId && (
         <div className="mt-5 rounded-2xl bg-white p-5 sm:p-6">
           <p className="flex items-center gap-2 text-lg font-bold text-earth-600">
             <CircleAlert className="shrink-0" /> Booking received — fee not paid yet
           </p>
           <p className="mt-2 text-forest-900/80">
-            Pay the fee{picnic.contribution ? ` (${picnic.contribution})` : ''} to any of the contacts below. When the
-            organisers mark it paid, this page shows your ticket number and QR code. Keep this link.
+            {ticket.picnic
+              ? 'The UPI payment details will appear on this page soon. Keep this link and open it again later.'
+              : 'This booking was not paid before the picnic.'}
           </p>
+          {picnic.contacts?.length > 0 && <p className="mt-4 font-semibold text-forest-900">Questions? Call us:</p>}
           <Contacts contacts={picnic.contacts} />
         </div>
       )}

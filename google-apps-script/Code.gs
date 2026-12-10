@@ -35,8 +35,9 @@ const ADMIN_ACTIONS = [
   'picnicGet', 'picnicSave',
   'picnicBookings', 'picnicBookingUpdate', 'picnicGateLink',
 ]
-// Picnic actions anyone can call: request a booking, and (with a volunteer key) check a ticket in at the gate
-const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicCheckIn', 'picnicGateVerify']
+// Picnic actions anyone can call: request a booking, send the UPI payment's UTR for it,
+// and (with a volunteer key) check a ticket in at the gate
+const PICNIC_PUBLIC_ACTIONS = ['picnicBook', 'picnicPayment', 'picnicCheckIn', 'picnicGateVerify']
 
 // Photos attached to Contact messages (sent as photo1..photo3, base64 JPEG) go to a private Drive folder
 const UPLOAD_FOLDER_NAME = 'ACS Website Uploads'
@@ -610,6 +611,7 @@ function cleanPicnic(input) {
       .filter((item) => Object.keys(item).some((key) => item[key]))
   const mapUrl = text(input.mapUrl, 500)
   const whatsappUrl = text(input.whatsappUrl, 300)
+  const upiId = text(input.upiId, 100).replace(/\s/g, '')
 
   return {
     published: input.published === true,
@@ -621,6 +623,9 @@ function cleanPicnic(input) {
     venue: text(input.venue, 200),
     mapUrl: /^https:\/\//.test(mapUrl) ? mapUrl : '',
     contribution: text(input.contribution, 100),
+    // UPI ID the fee is paid to (e.g. 98xxxxxxxx@ybl) and the name its UPI app shows; '' = pay the contacts instead
+    upiId: UPI_ID.test(upiId) ? upiId : '',
+    upiName: text(input.upiName, 60),
     seatsNote: text(input.seatsNote, 150),
     bookingOpen: input.bookingOpen === true,
     bookingNote: text(input.bookingNote, 500),
@@ -650,8 +655,13 @@ const BOOKING_HEADERS = [
   'Status', 'Ticket no.', 'Fee paid', 'Paid at', 'Checked in at',
   // Added later, so they come after the first columns of tabs made before them
   'Email', 'University', 'Address', 'Course', 'Session',
+  // The UPI transaction reference the student sent after paying, for the admin to match in the bank app
+  'UTR', 'UTR sent at',
 ]
 const BOOKING_STATUSES = ['Pending', 'Paid', 'Cancelled']
+const UPI_ID = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,64}$/
+// A UPI payment's UTR (also called UPI reference or transaction ID) is 12 digits
+const UTR = /^\d{12}$/
 const MAX_BOOKINGS = 3000
 const BOOKING_CODE = /^[0-9a-f]{32}$/
 // At most this many booking requests per 10 minutes from everyone together, and emails for the first few
@@ -664,6 +674,7 @@ function handlePicnicPublic(params) {
   try {
     if (params.action === 'picnicBook') return bookPicnic(params)
     if (params.action === 'picnicTicket') return ticketView(params.code)
+    if (params.action === 'picnicPayment') return submitPayment(params)
     if (params.action === 'picnicGateVerify') return { ok: verifyGateKey(params.key) }
     if (params.action === 'picnicCheckIn') return checkInTicket(params)
     return { ok: false, error: 'unknown_action' }
@@ -718,6 +729,8 @@ function readBookings(sheet) {
       address: asText(cells[13]),
       course: asText(cells[14]),
       session: asText(cells[15]),
+      utr: String(cells[16]),
+      utrAt: cellText(cells[17]),
     }))
     .filter((b) => BOOKING_CODE.test(b.code))
 }
@@ -725,7 +738,7 @@ function readBookings(sheet) {
 // Each column's number format: text columns stay exactly as typed (no dates or numbers made of them)
 const BOOKING_FORMATS = [
   'dd mmm yyyy, hh:mm', '@', '@', '@', '@', '@', '@', '0', '0', 'dd mmm yyyy, hh:mm', 'dd mmm yyyy, hh:mm',
-  '@', '@', '@', '@', '@',
+  '@', '@', '@', '@', '@', '@', 'dd mmm yyyy, hh:mm',
 ]
 
 function appendBooking(sheet, values) {
@@ -800,7 +813,7 @@ function bookPicnic(params) {
     if (forPicnic.some((b) => b.phone === phone && b.status !== 'Cancelled')) return { ok: false, error: 'already_booked' }
     appendBooking(sheet, [
       new Date(), code, picnic.date, name, department, phone, 'Pending', '', '', '', '',
-      email, university, address, course, session,
+      email, university, address, course, session, '', '',
     ])
     // Write now, before the lock is released, so a second request sees this booking
     SpreadsheetApp.flush()
@@ -851,6 +864,8 @@ function ticketView(code) {
       fee: booking.status === 'Paid' ? booking.fee : '',
       checkedInAt: booking.checkedInAt,
       picnicDate: booking.picnicDate,
+      // The UTR the student sent, so the page shows "payment to verify" instead of asking again
+      utr: booking.utr,
       // Details of the picnic the ticket is for, while it is still the current one
       picnic: current
         ? {
@@ -860,10 +875,59 @@ function ticketView(code) {
             time: picnic.time,
             contribution: picnic.contribution,
             contacts: picnic.contacts || [],
+            amount: defaultFee(picnic),
+            upiId: picnic.upiId || '',
+            upiName: picnic.upiName || '',
           }
         : null,
     },
   }
+}
+
+// After paying by UPI the student sends the payment's 12-digit UTR. The booking stays Pending until the admin
+// finds that UTR in the bank app and marks it Paid. A UTR can belong to one booking only. While the booking is
+// Pending the student can send a corrected UTR.
+function submitPayment(params) {
+  const key = String(params.code || '')
+  if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
+  const utr = String(params.utr || '').replace(/\s/g, '')
+  if (!UTR.test(utr)) return { ok: false, error: 'invalid_utr' }
+  const lock = LockService.getScriptLock()
+  lock.waitLock(10000)
+  let booking
+  try {
+    const sheet = bookingSheet()
+    const all = readBookings(sheet)
+    booking = all.find((b) => b.code === key)
+    if (!booking) return { ok: false, error: 'not_found' }
+    const picnic = readPicnic()
+    if (!picnic || picnic.date !== booking.picnicDate) return { ok: false, error: 'other_picnic' }
+    if (booking.status === 'Paid') return { ok: false, error: 'already_paid' }
+    if (booking.status === 'Cancelled') return { ok: false, error: 'cancelled' }
+    if (all.some((b) => b.code !== key && b.utr === utr && b.status !== 'Cancelled')) {
+      return { ok: false, error: 'utr_used' }
+    }
+    // Rows made before the UTR column existed have no text format there, so the UTR would become a number
+    sheet.getRange(booking.row, BOOKING_HEADERS.indexOf('UTR') + 1).setNumberFormat('@')
+    setBookingCells(sheet, booking.row, { UTR: utr, 'UTR sent at': new Date() })
+    SpreadsheetApp.flush()
+  } finally {
+    lock.releaseLock()
+  }
+
+  if (NOTIFY_PICNIC_BOOKINGS && NOTIFY_EMAIL) {
+    try {
+      MailApp.sendEmail(
+        NOTIFY_EMAIL,
+        `Picnic payment to verify: ${booking.name}`,
+        `${booking.name} (mobile ${booking.phone}) says they paid by UPI.\nUTR: ${utr}\n\n` +
+          `Find this UTR in the bank app, then mark the booking Paid in the website admin (Tickets).`
+      )
+    } catch (err) {
+      console.error(err)
+    }
+  }
+  return { ok: true, utr }
 }
 
 // At the gate: a volunteer's phone (holding the gate key) marks a paid ticket as used, once
@@ -914,7 +978,8 @@ function listBookings() {
   return { ok: true, picnicDate: date, defaultFee: defaultFee(picnic), bookings }
 }
 
-// Admin: status Paid, Pending or Cancelled; clearCheckIn = 'Yes' lets a ticket in again
+// Admin: status Paid, Pending or Cancelled; clearCheckIn = 'Yes' lets a ticket in again;
+// clearUtr = 'Yes' removes a UTR that matched no payment, so the student is asked for it again
 function updateBooking(params) {
   const key = String(params.code || '')
   if (!BOOKING_CODE.test(key)) return { ok: false, error: 'not_found' }
@@ -943,6 +1008,10 @@ function updateBooking(params) {
       if (!booking.paidAt) changes['Paid at'] = new Date()
     }
     if (params.clearCheckIn === 'Yes') changes['Checked in at'] = ''
+    if (params.clearUtr === 'Yes') {
+      changes['UTR'] = ''
+      changes['UTR sent at'] = ''
+    }
     setBookingCells(sheet, booking.row, changes)
     SpreadsheetApp.flush()
     const updated = readBookings(sheet).find((b) => b.code === key)

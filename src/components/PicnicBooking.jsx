@@ -71,7 +71,7 @@ export default function PicnicBooking({ picnic }) {
           </p>
           <p className="mt-2 text-forest-900/80">
             {picnic.contribution ? `Now pay the fee (${picnic.contribution}) ` : 'Now pay the fee '}
-            to any of the contacts below. Your ticket is ready as soon as the fee is received. Keep the ticket link:
+            by UPI on your ticket page. Your ticket is ready as soon as the payment is checked. Keep the ticket link:
             it opens your ticket with its QR code.
           </p>
           {booked.code && (
@@ -79,7 +79,7 @@ export default function PicnicBooking({ picnic }) {
               to={`/picnic/ticket/${booked.code}`}
               className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-forest-700 px-6 py-3 font-bold text-white hover:bg-forest-800"
             >
-              <Ticket size={18} /> Open my ticket
+              <Ticket size={18} /> Pay now
             </Link>
           )}
         </div>
